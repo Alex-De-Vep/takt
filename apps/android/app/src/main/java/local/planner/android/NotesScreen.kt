@@ -71,12 +71,12 @@ internal fun NotesScreen(
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
-    var filterId by rememberSaveable(folder, trash) { mutableStateOf<String?>(null) }
-    val options = remember(labels, state.entries, folder) {
-        labels.options(folder, state.entries.asSequence().filter { it.deletedAt == null && (folder == null || it.folderId == folder) }
-            .map { LabelTarget(LabelTargetKind.note, it.id) }.asIterable())
+    var filterId by rememberSaveable { mutableStateOf<String?>(null) }
+    val options = remember(labels) { labels.allLabels() }
+    val activeLabel = filterId?.takeIf { folder == null && !trash }?.let(labels.labels::get)
+    LaunchedEffect(folder, trash) {
+        if (folder != null || trash) filterId = null
     }
-    val activeLabel = options.firstOrNull { it.id == filterId }
     val search = query.trim()
     val result by produceState<Pair<String, Set<String>>?>(null, library.workspace, state.entries, search) {
         value = if (search.isBlank()) null else {
@@ -106,7 +106,10 @@ internal fun NotesScreen(
                 if (!searching) query = ""
             }
             if (!trash) FolderLabelAction(library, labels, folder, model, options = options,
-                filterId = activeLabel?.id, filter = { filterId = it })
+                filterId = activeLabel?.id, filter = { id ->
+                    filterId = id
+                    if (id != null) select(null)
+                }, selectedTint = NoteActionColor)
             Box {
                 ActionIcon(R.drawable.ic_more, R.string.note_actions) { menu = true }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -131,6 +134,7 @@ internal fun NotesScreen(
         FolderPages(
             listOf("") + library.folders.map(Entity::id), folder.orEmpty(), { select(it.ifEmpty { null }) },
             dividerBefore = 1,
+            selectedTint = NoteActionColor,
             label = { if (it.isEmpty()) stringResource(R.string.all_notes) else sectionName(it, library) },
             afterTabs = {
                 activeLabel?.let { FolderLabelFilterChip(it) { filterId = null } }
@@ -139,7 +143,7 @@ internal fun NotesScreen(
         ) { page ->
             val pageFolder = page.ifEmpty { null }
             NoteFolderPage(library, state, cloud, pageFolder, false, search, matches, status, model, labels,
-                activeLabel?.id?.takeIf { pageFolder == folder })
+                activeLabel?.id?.takeIf { pageFolder == null })
         }
     } else {
         searchField()
@@ -212,8 +216,7 @@ private fun NoteRow(note: NoteSummary, library: Library, labels: List<FolderLabe
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-            if (note.pinned) Glyph(R.drawable.ic_pin, stringResource(R.string.note_pinned),
-                MaterialTheme.colorScheme.primary)
+            if (note.pinned) Glyph(R.drawable.ic_pin, stringResource(R.string.note_pinned), NoteActionColor)
             Text(
                 note.title.ifBlank { stringResource(R.string.untitled_note) },
                 Modifier.weight(1f),
@@ -322,6 +325,7 @@ internal fun NoteEditor(
                 actions = {
                     if (labelTarget != null && !removed) FolderLabelAction(
                         library, labels, original.summary.folderId, model, target = labelTarget, enabled = editing,
+                        selectedTint = NoteActionColor,
                     )
                 },
             )
@@ -352,10 +356,17 @@ internal fun NoteEditor(
                 draft.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box {
-                        TextButton(onClick = { folders = true }, enabled = editing && library.folders.isNotEmpty()) {
+                        TextButton(
+                            onClick = { folders = true },
+                            enabled = editing && library.folders.isNotEmpty(),
+                            contentPadding = PaddingValues(end = 12.dp, top = 8.dp, bottom = 8.dp),
+                            colors = ButtonDefaults.textButtonColors(contentColor = NoteActionColor),
+                        ) {
                             Glyph(R.drawable.ic_folder, tint = LocalContentColor.current)
-                            Text(currentFolder?.text("name") ?: stringResource(R.string.note_missing_folder),
-                                Modifier.padding(start = 8.dp))
+                            Text(
+                                currentFolder?.text("name") ?: stringResource(R.string.note_missing_folder),
+                                Modifier.padding(start = 8.dp),
+                            )
                         }
                         DropdownMenu(expanded = folders, onDismissRequest = { folders = false }) {
                             DropdownMenuItem(text = { Text(stringResource(R.string.note_missing_folder)) }, onClick = {
@@ -386,7 +397,7 @@ internal fun NoteEditor(
                     if (original != null) {
                         ActionIcon(
                             R.drawable.ic_pin, if (draft.pinned) R.string.note_unpin else R.string.note_pin,
-                            tint = if (draft.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            tint = if (draft.pinned) NoteActionColor else MaterialTheme.colorScheme.onSurface,
                             enabled = editing,
                         ) { draft.pinned = !draft.pinned }
                         ActionIcon(R.drawable.ic_assistant, R.string.open_context_chat, enabled = editing && !draft.transcribing) {

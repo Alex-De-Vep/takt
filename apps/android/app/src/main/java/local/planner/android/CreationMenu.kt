@@ -86,13 +86,13 @@ internal fun CreationMenu(
                     horizontalAlignment = Alignment.End,
                 ) {
                     CreationAction.entries.asReversed().forEach { action ->
-                        val colors = action.accent.colors()
+                        val (containerColor, contentColor) = action.accent.creationButtonColors()
                         FilledTonalButton(
                             onClick = { create(action) },
                             enabled = expanded && (!action.requiresNotes || notesReady),
                             colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = if (action.accent == WorkspaceAccent.Notes) NoteActionColor else colors.primaryContainer,
-                                contentColor = if (action.accent == WorkspaceAccent.Notes) OnNoteActionColor else colors.onPrimaryContainer,
+                                containerColor = containerColor,
+                                contentColor = contentColor,
                             ),
                         ) {
                             Glyph(action.icon, tint = LocalContentColor.current, size = 20.dp)
@@ -101,11 +101,11 @@ internal fun CreationMenu(
                     }
                 }
             }
-            val colors = accent.colors()
+            val (containerColor, contentColor) = accent.creationButtonColors()
             FloatingActionButton(
                 onClick = { onExpanded(!expanded) },
-                containerColor = if (accent == WorkspaceAccent.Notes) NoteActionColor else colors.primaryContainer,
-                contentColor = if (accent == WorkspaceAccent.Notes) OnNoteActionColor else colors.onPrimaryContainer,
+                containerColor = containerColor,
+                contentColor = contentColor,
             ) {
                 Box(Modifier.rotate(rotation)) {
                     Glyph(R.drawable.ic_add, stringResource(if (expanded) R.string.close else R.string.create_menu),
@@ -113,5 +113,16 @@ internal fun CreationMenu(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun WorkspaceAccent.creationButtonColors(): Pair<Color, Color> {
+    val colors = colors()
+    return when (this) {
+        WorkspaceAccent.Tasks -> Color(TaskPrimaryLight) to Color.White
+        WorkspaceAccent.Notes -> NoteActionColor to OnNoteActionColor
+        WorkspaceAccent.Events -> colors.primary to colors.onPrimary
+        else -> colors.primaryContainer to colors.onPrimaryContainer
     }
 }

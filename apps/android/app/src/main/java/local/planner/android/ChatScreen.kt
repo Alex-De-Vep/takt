@@ -82,6 +82,11 @@ internal fun ChatScreen(
 }
 
 @Composable
+private fun ChatWelcomeIcon(@DrawableRes icon: Int) {
+    Glyph(icon, size = 56.dp, gradient = AssistantActionGradient)
+}
+
+@Composable
 private fun ChatThreadScreen(
     chat: ChatState, library: Library, model: PlannerModel, calendar: DeviceCalendar,
     openCreated: (ChatCreatedItem) -> Unit, reviewEvent: (ChatEventProposal) -> Unit,
@@ -157,9 +162,22 @@ private fun ChatThreadScreen(
                 R.drawable.ic_assistant,
                 R.string.chat_empty_title,
                 if (chat.profiles.isEmpty()) R.string.chat_empty_hint else R.string.chat_no_visible_models,
-                iconGradient = AssistantActionGradient,
+                iconContent = { ChatWelcomeIcon(it) },
                 footer = {
-                    Button(onClick = openSettings) { Text(stringResource(R.string.chat_connect_action)) }
+                    Button(
+                        onClick = openSettings,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
+                        contentPadding = PaddingValues(0.dp),
+                    ) {
+                        Box(
+                            Modifier.background(AssistantActionGradient)
+                                .heightIn(min = ButtonDefaults.MinHeight)
+                                .padding(ButtonDefaults.ContentPadding),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(stringResource(R.string.chat_connect_action))
+                        }
+                    }
                 },
             )
         }
@@ -196,7 +214,7 @@ private fun ChatThreadScreen(
         ) {
             if (showStart) item {
                 Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Glyph(R.drawable.ic_assistant, size = 44.dp, gradient = AssistantActionGradient)
+                    ChatWelcomeIcon(R.drawable.ic_assistant)
                     Text(stringResource(R.string.chat_start), style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(R.string.chat_start_hint), style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -475,8 +493,8 @@ private enum class ChatEntity(@DrawableRes val icon: Int) {
         val dark = isSystemInDarkTheme()
         val tint = when (this) {
             Task -> Color(if (dark) TaskPrimaryDark else TaskPrimaryLight)
-            Note -> if (dark) Color(NotePrimaryDark) else Color(0xFF286D57)
-            Event -> Color(if (dark) EventPrimaryDark else EventPrimaryLight)
+            Note -> Color(if (dark) NotePrimaryDark else NotePrimaryLight)
+            Event -> Color(EventPrimary)
         }
         val cardTint = if (this == Note && !dark) NoteActionColor else tint
         val background = cardTint.copy(alpha = if (dark) 0.08f else 0.13f)
@@ -484,7 +502,7 @@ private enum class ChatEntity(@DrawableRes val icon: Int) {
         val (fill, text) = when (this) {
             Task -> tint to if (dark) Color(TaskOnPrimaryDark) else Color.White
             Note -> NoteActionColor to OnNoteActionColor
-            Event -> Color(EventPrimaryLight) to Color.White
+            Event -> Color(EventPrimary) to Color.White
         }
         return ChatEntityColors(tint, background, ButtonDefaults.buttonColors(containerColor = fill, contentColor = text))
     }

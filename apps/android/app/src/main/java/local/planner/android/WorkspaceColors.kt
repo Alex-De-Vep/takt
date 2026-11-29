@@ -8,14 +8,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
-internal const val TaskPrimaryLight = 0xFF7650B5L
-internal const val TaskPrimaryDark = 0xFFB79BEAL
+internal const val TaskPrimaryLight = 0xFF7648D9L
+internal const val TaskPrimaryDark = 0xFFC0A5FAL
 internal const val TaskOnPrimaryDark = 0xFF2D174FL
-internal const val NotePrimaryDark = 0xFF70BFA2L
-internal const val EventPrimaryLight = 0xFF456FAFL
-internal const val EventPrimaryDark = 0xFF8EB9F2L
-internal val NoteActionColor = Color(0xFF7BC8AB)
-internal val OnNoteActionColor = Color(0xFF173B2C)
+internal const val NotePrimaryLight = 0xFF238065L
+internal const val NotePrimaryDark = 0xFF5FE0B9L
+internal const val EventPrimary = 0xFF2977D7L
+internal val NoteActionColor = Color(NotePrimaryDark)
+internal val OnNoteActionColor = Color.White
 private const val AssistantBlue = 0xFF2E58FFL
 
 internal enum class WorkspaceAccent {
@@ -29,14 +29,14 @@ internal enum class WorkspaceAccent {
             when (this) {
                 Tasks -> base
                 Notes -> if (dark) {
-                    base.withAccent(NotePrimaryDark, 0xFF102C21, 0xFF26483A, 0xFFD2F3E5)
+                    base.withAccent(NotePrimaryDark, 0xFFFFFFFF, 0xFF26483A, 0xFFD2F3E5)
                 } else {
-                    base.withAccent(0xFF326B55, 0xFFFFFFFF, 0xFFDDF2E9, 0xFF173B2C)
+                    base.withAccent(NotePrimaryLight, 0xFFFFFFFF, 0xFFDDF2E9, 0xFF173B2C)
                 }
                 Events -> if (dark) {
-                    base.withAccent(EventPrimaryDark, 0xFF151B2D, 0xFF284264, 0xFFDBE9FC)
+                    base.withAccent(EventPrimary, 0xFFFFFFFF, 0xFF284264, 0xFFDBE9FC)
                 } else {
-                    base.withAccent(EventPrimaryLight, 0xFFFFFFFF, 0xFFDDEAFE, 0xFF152B47)
+                    base.withAccent(EventPrimary, 0xFFFFFFFF, 0xFFDDEAFE, 0xFF152B47)
                 }
                 Chat -> if (dark) {
                     base.withAccent(AssistantBlue, 0xFFFFFFFF, 0xFF282C37, 0xFFE1E7FA)
@@ -61,11 +61,13 @@ private fun ColorScheme.withAccent(primary: Long, onPrimary: Long, container: Lo
         surfaceTint = Color(primary),
     )
 
+// Equally spaced samples from the gradient strip in planner_icon_artwork.png.
 private val AssistantGradientColors = listOf(
-    Color(AssistantBlue), Color(0xFF584FFF), Color(0xFF7446FC), Color(0xFF8C3DF4),
-    Color(0xFFA134E8), Color(0xFFB42BD9), Color(0xFFC51FC6), Color(0xFFD410B1),
-    Color(0xFFE0009A), Color(0xFFEA0080), Color(0xFFF20066), Color(0xFFF90046), Color(0xFFFF0000),
+    Color(0xFF3672F7), Color(0xFF2F67FC), Color(0xFF445CFB), Color(0xFF7551F7),
+    Color(0xFF9B47ED), Color(0xFFBE3EDF), Color(0xFFDF35CC), Color(0xFFE730A6),
+    Color(0xFFEF2C82), Color(0xFFF6295F), Color(0xFFFB2834), Color(0xFFFD2715), Color(0xFFFD2501),
 )
 
 internal val AssistantActionGradient = Brush.linearGradient(AssistantGradientColors)
+internal val AssistantNavigationGradient = Brush.horizontalGradient(AssistantGradientColors)
 internal val AssistantReplyGradient = Brush.linearGradient(AssistantGradientColors.map { it.copy(alpha = 0.13f) })
