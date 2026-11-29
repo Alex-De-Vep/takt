@@ -190,10 +190,10 @@ struct PlannerApp: App {
                 launchContent(widgetAction: action)
             }
             .onAppear { terminationDelegate.runtime = runtime }
-            .onChange(of: scenePhase) { _, phase in
+            .onChange(of: scenePhase, initial: true) { _, phase in
                 if phase == .active {
                     runtime.cloud.engine?.wake()
-                    TodayWidgetPublisher.publish(from: runtime.service?.context)
+                    TodayWidgetPublisher.publish(from: runtime.service?.context, reloadUnchanged: true)
                 }
             }
             .environment(\.translations, preferences.translations)

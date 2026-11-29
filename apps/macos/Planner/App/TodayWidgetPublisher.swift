@@ -7,7 +7,7 @@ import WidgetKit
 enum TodayWidgetPublisher {
     private static let logger = Logger(subsystem: "local.planner.Planner", category: "TodayWidget")
 
-    static func publish(from context: ModelContext?) {
+    static func publish(from context: ModelContext?, reloadUnchanged: Bool = false) {
         #if !SHOWCASE
         guard PlannerPersistence.testID == nil, let url = TodayWidgetSnapshot.fileURL else { return }
         let snapshot: TodayWidgetSnapshot
@@ -16,16 +16,14 @@ enum TodayWidgetPublisher {
             snapshot = makeSnapshot(tasks: tasks)
         } catch {
             logger.error("Could not read Today tasks for the widget.")
-            snapshot = .empty
+            return
         }
         do {
-            if try snapshot.write(to: url) {
+            if try snapshot.write(to: url) || reloadUnchanged {
                 WidgetCenter.shared.reloadTimelines(ofKind: TodayWidgetSnapshot.kind)
+                logger.notice("Requested a Today widget timeline reload.")
             }
         } catch {
-            if (try? FileManager.default.removeItem(at: url)) != nil {
-                WidgetCenter.shared.reloadTimelines(ofKind: TodayWidgetSnapshot.kind)
-            }
             logger.error("Could not update the Today widget snapshot.")
         }
         #endif
