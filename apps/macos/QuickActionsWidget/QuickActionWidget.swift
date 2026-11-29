@@ -98,8 +98,8 @@ private extension WidgetQuickAction {
         switch self {
         case .newNote: [Color(red: 0.659, green: 0.914, blue: 0.824),
                         Color(red: 0.482, green: 0.784, blue: 0.671)]
-        case .newEvent: [Color(red: 0.271, green: 0.435, blue: 0.686),
-                         Color(red: 0.133, green: 0.247, blue: 0.455)]
+        case .newEvent: [Color(red: 41.0 / 255, green: 119.0 / 255, blue: 215.0 / 255),
+                         Color(red: 18.0 / 255, green: 74.0 / 255, blue: 149.0 / 255)]
         }
     }
 }
