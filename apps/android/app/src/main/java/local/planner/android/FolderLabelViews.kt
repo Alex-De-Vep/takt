@@ -111,6 +111,7 @@ internal fun FolderLabelAction(
     target: LabelTarget? = null, options: List<FolderLabel> = archive.options(folderId, listOfNotNull(target)),
     filterId: String? = null, filter: ((String?) -> Unit)? = null, enabled: Boolean = true,
     showWhenUnavailable: Boolean = filter != null,
+    selectedTint: Color = MaterialTheme.colorScheme.primary,
 ) {
     val folder = library.folders.firstOrNull { it.id == folderId }
     val available = folder != null || options.isNotEmpty()
@@ -118,7 +119,7 @@ internal fun FolderLabelAction(
     var open by rememberSaveable(folderId, target?.id) { mutableStateOf(false) }
     val assigned = target?.let { archive.assignments[it] }.orEmpty()
     ActionIcon(R.drawable.ic_label, R.string.folder_labels,
-        tint = if (filterId != null || assigned.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        tint = if (filterId != null || assigned.isNotEmpty()) selectedTint else MaterialTheme.colorScheme.onSurface,
         enabled = enabled && available) { open = true }
     if (!open) return
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
@@ -164,7 +165,7 @@ internal fun FolderLabelAction(
                         ) {
                             Column(Modifier.weight(1f)) {
                                 FolderLabelChip(label)
-                                if (folderId != null && label.folderId != folderId) {
+                                if (filter != null || (folderId != null && label.folderId != folderId)) {
                                     library.folders.firstOrNull { it.id == label.folderId }?.text("name")?.let {
                                         Text(it, style = MaterialTheme.typography.labelSmall)
                                     }

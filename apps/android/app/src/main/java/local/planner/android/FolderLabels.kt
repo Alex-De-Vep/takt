@@ -16,6 +16,8 @@ internal data class FolderLabelArchive(
 ) {
     fun forTarget(target: LabelTarget) = sort(assignments[target].orEmpty().mapNotNull(labels::get))
 
+    fun allLabels(): List<FolderLabel> = sort(labels.values)
+
     fun options(folderId: String?, targets: Iterable<LabelTarget>): List<FolderLabel> {
         val ids = labels.values.filter { it.folderId == folderId }.mapTo(mutableSetOf(), FolderLabel::id)
         targets.forEach { ids.addAll(assignments[it].orEmpty()) }

@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -148,7 +149,8 @@ internal fun SharedNoteEditor(draft: NoteDraft, editable: Boolean, beforeBody: @
 
 @Composable
 private fun NoteFormatBar(editor: EditText?, enabled: Boolean, addLink: () -> Unit, addImage: () -> Unit) {
-    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    Surface(shape = RoundedCornerShape(16.dp), color = NoteActionColor, contentColor = OnNoteActionColor) {
+        val tint = LocalContentColor.current
         Row(
             Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -159,10 +161,10 @@ private fun NoteFormatBar(editor: EditText?, enabled: Boolean, addLink: () -> Un
             NoteFormatButton("I", R.string.note_italic, enabled, TextStyle(fontStyle = FontStyle.Italic)) {
                 editor?.toggleTypeface(Typeface.ITALIC)
             }
-            ActionIcon(R.drawable.ic_list, R.string.note_list, enabled = enabled) { editor?.prefixParagraph("• ") }
+            ActionIcon(R.drawable.ic_list, R.string.note_list, tint = tint, enabled = enabled) { editor?.prefixParagraph("• ") }
             NoteFormatButton("☐", R.string.note_checklist, enabled) { editor?.prefixParagraph("☐ ") }
-            ActionIcon(R.drawable.ic_link, R.string.note_link, enabled = enabled, onClick = addLink)
-            ActionIcon(R.drawable.ic_image, R.string.note_image, enabled = enabled, onClick = addImage)
+            ActionIcon(R.drawable.ic_link, R.string.note_link, tint = tint, enabled = enabled, onClick = addLink)
+            ActionIcon(R.drawable.ic_image, R.string.note_image, tint = tint, enabled = enabled, onClick = addImage)
             NoteFormatButton("H", R.string.note_heading, enabled, TextStyle(fontWeight = FontWeight.SemiBold)) {
                 editor?.toggleRange({ it is RelativeSizeSpan }, { RelativeSizeSpan(1.5f) })
             }

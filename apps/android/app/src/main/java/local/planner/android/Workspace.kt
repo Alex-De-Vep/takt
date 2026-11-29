@@ -92,10 +92,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
-private enum class Tab(val label: Int, val icon: Int, val accent: WorkspaceAccent) {
-    Tasks(R.string.tasks, R.drawable.ic_list, WorkspaceAccent.Tasks),
-    Notes(R.string.notes, R.drawable.ic_note, WorkspaceAccent.Notes),
-    Events(R.string.events, R.drawable.ic_calendar, WorkspaceAccent.Events),
+private enum class Tab(
+    val label: Int, val icon: Int, val accent: WorkspaceAccent, val selectedIconTint: Color? = null,
+) {
+    Tasks(R.string.tasks, R.drawable.ic_list, WorkspaceAccent.Tasks, Color(TaskPrimaryLight)),
+    Notes(R.string.notes, R.drawable.ic_note, WorkspaceAccent.Notes, NoteActionColor),
+    Events(R.string.events, R.drawable.ic_calendar, WorkspaceAccent.Events, Color(EventPrimary)),
     Chat(R.string.chat, R.drawable.ic_assistant, WorkspaceAccent.Chat),
     Settings(R.string.settings, R.drawable.ic_settings, WorkspaceAccent.Settings),
 }
@@ -227,9 +229,9 @@ internal fun Workspace(library: Library, cloud: CloudState, model: PlannerModel,
                                 Glyph(
                                     entry.icon,
                                     description = stringResource(entry.label),
-                                    tint = if (selected) sectionColors.primary else colors.onSurfaceVariant,
+                                    tint = if (selected) entry.selectedIconTint ?: sectionColors.primary else colors.onSurfaceVariant,
                                     size = if (selected) 32.dp else 28.dp,
-                                    gradient = AssistantActionGradient.takeIf { selected && entry == Tab.Chat },
+                                    gradient = AssistantNavigationGradient.takeIf { selected && entry == Tab.Chat },
                                 )
                             }
                         }
@@ -324,13 +326,13 @@ private fun TaskList(
 ) {
     var searching by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable(section) { mutableStateOf("") }
-    var filterId by rememberSaveable(section) { mutableStateOf<String?>(null) }
+    var filterId by rememberSaveable { mutableStateOf<String?>(null) }
     val folderId = section.takeUnless { it in Sections }
-    val options = remember(library, labels, section) {
-        labels.options(folderId, library.tasks.asSequence().filter { it.inSection(section, library) }
-            .map { LabelTarget(LabelTargetKind.task, it.id) }.asIterable())
+    val options = remember(labels) { labels.allLabels() }
+    val activeLabel = filterId?.takeIf { section == "all" }?.let(labels.labels::get)
+    LaunchedEffect(section) {
+        if (section != "all") filterId = null
     }
-    val activeLabel = options.firstOrNull { it.id == filterId }
     Heading(stringResource(R.string.tasks), status = syncStatus) {
         ActionIcon(if (searching) R.drawable.ic_close else R.drawable.ic_search,
             if (searching) R.string.close_search else R.string.search) {
@@ -338,7 +340,10 @@ private fun TaskList(
             if (!searching) search = ""
         }
         FolderLabelAction(library, labels, folderId, model, options = options,
-            filterId = activeLabel?.id, filter = { filterId = it })
+            filterId = activeLabel?.id, filter = { id ->
+                filterId = id
+                if (id != null) select("all")
+            })
         ActionIcon(R.drawable.ic_folder, R.string.manage_folders, onClick = manage)
     }
     val sections = Sections.keys.toList() + library.folders.map(Entity::id)
@@ -357,7 +362,7 @@ private fun TaskList(
         },
     ) { page ->
         TaskFolderPage(library, page, search.takeIf { page == section }.orEmpty(), labels,
-            activeLabel?.id?.takeIf { page == section }, open, model)
+            activeLabel?.id?.takeIf { page == "all" }, open, model)
     }
 }
 
@@ -587,7 +592,14 @@ internal fun SectionLabel(text: String) {
 internal fun EmptyPanel(
     @DrawableRes icon: Int, title: Int, hint: Int,
     header: @Composable () -> Unit = {},
-    iconGradient: Brush? = null,
+    iconContent: @Composable (Int) -> Unit = { drawable ->
+        Box(
+            Modifier.size(48.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Glyph(drawable, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+        }
+    },
     footer: @Composable () -> Unit = {},
 ) {
     Column(
@@ -596,10 +608,7 @@ internal fun EmptyPanel(
         verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
         header()
-        Box(Modifier.size(48.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-            contentAlignment = Alignment.Center) {
-            Glyph(icon, tint = MaterialTheme.colorScheme.onPrimaryContainer, gradient = iconGradient)
-        }
+        iconContent(icon)
         Text(stringResource(title), style = MaterialTheme.typography.titleLarge)
         Text(stringResource(hint), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -651,6 +660,7 @@ internal fun deadlineLabel(deadline: Deadline): String {
 internal fun FolderPages(
     folders: List<String>, selected: String, select: (String) -> Unit, dividerBefore: Int,
     label: @Composable (String) -> String, afterTabs: @Composable () -> Unit,
+    selectedTint: Color = MaterialTheme.colorScheme.primary,
     content: @Composable (String) -> Unit,
 ) {
     val pages = rememberSaveableStateHolder()
@@ -669,7 +679,7 @@ internal fun FolderPages(
         }
         FolderTabs(folders, selected, select = { folder ->
             scope.launch { pager.animateScrollToPage(folders.indexOf(folder)) }
-        }, dividerBefore = dividerBefore, label = label)
+        }, dividerBefore = dividerBefore, selectedTint = selectedTint, label = label)
         afterTabs()
         HorizontalPager(
             state = pager, modifier = Modifier.fillMaxSize(),
@@ -685,6 +695,7 @@ internal fun FolderPages(
 @Composable
 internal fun <T> FolderTabs(
     keys: List<T>, selected: T, select: (T) -> Unit, dividerBefore: Int? = null,
+    selectedTint: Color = MaterialTheme.colorScheme.primary,
     label: @Composable (T) -> String,
 ) {
     PrimaryScrollableTabRow(
@@ -706,12 +717,12 @@ internal fun <T> FolderTabs(
                 ) {
                     Text(
                         label(key), Modifier.widthIn(max = 184.dp).padding(vertical = 8.dp),
-                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (active) selectedTint else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge,
                     )
                     if (active) {
                         Box(Modifier.matchParentSize(), contentAlignment = Alignment.BottomCenter) {
-                            Spacer(Modifier.fillMaxWidth().height(3.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+                            Spacer(Modifier.fillMaxWidth().height(3.dp).background(selectedTint, CircleShape))
                         }
                     }
                 }
