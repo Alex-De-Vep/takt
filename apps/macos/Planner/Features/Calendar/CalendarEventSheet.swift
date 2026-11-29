@@ -15,6 +15,9 @@ struct CalendarEventSheet: View {
     @State private var unavailable = false
     @State private var deleting = false
     @State private var session = EventSaveSession()
+    @FocusState private var focusedField: TextInput?
+
+    private enum TextInput: Hashable { case title, notes }
 
     init(request: EventPresentation, calendar: CalendarService, preferences: AppPreferences, link: ((CalendarEvent) -> Bool)?) {
         self.request = request; self.calendar = calendar; self.preferences = preferences; self.link = link
@@ -59,7 +62,7 @@ struct CalendarEventSheet: View {
     }
     private var form: some View {
         Form {
-            TextField(strings["Название события"], text: $draft.title)
+            textInput(strings["Название события"], text: $draft.title, field: .title)
             Toggle(strings["Весь день"], isOn: Binding(get: { draft.allDay }, set: { draft.setAllDay($0) }))
             EventDateTimeRow(title: strings["Начало"], dateTitle: strings["Дата начала"], timeTitle: strings["Время начала"],
                              identifier: "event-start", selection: Binding(get: { draft.start }, set: { draft.setStart($0) }),
@@ -74,9 +77,30 @@ struct CalendarEventSheet: View {
             }
             CalendarAlarmsEditor(alarms: $draft.alarms, eventStart: draft.start)
                 .frame(width: 280, alignment: .leading)
-            TextField(strings["Заметки к событию"], text: $draft.notes, axis: .vertical).lineLimit(3...8)
+            textInput(strings["Заметки к событию"], text: $draft.notes, field: .notes)
         }.disabled(session.savedEvent != nil)
     }
+
+    private func textInput(_ label: String, text: Binding<String>, field: TextInput) -> some View {
+        let multiline = field == .notes
+        let shape = RoundedRectangle(cornerRadius: 7)
+        return LabeledContent(label) {
+            TextField(label, text: text, prompt: Text(""), axis: multiline ? .vertical : .horizontal)
+                .labelsHidden()
+                .textFieldStyle(.plain)
+                .lineLimit(multiline ? 3...8 : 1...1)
+                .focused($focusedField, equals: field)
+                .padding(.horizontal, 6)
+                .padding(.vertical, multiline ? 4 : 0)
+                .frame(minHeight: 24)
+                .background(PlannerStyle.paper, in: shape)
+                .overlay {
+                    shape.strokeBorder(focusedField == field ? PlannerStyle.calendarAccent : Color.primary.opacity(0.12), lineWidth: 1)
+                        .allowsHitTesting(false)
+                }
+        }
+    }
+
     private var details: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let event = current {
