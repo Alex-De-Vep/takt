@@ -1,0 +1,633 @@
+// !$*UTF8*$!
+{
+	"archiveVersion" = 1;
+	"classes" = {
+	};
+	"objectVersion" = 77;
+	"objects" = {
+		"488864B3D19480A82F7F1786" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"SDKROOT" = "macosx";
+				"MACOSX_DEPLOYMENT_TARGET" = "26.0";
+				"SWIFT_VERSION" = "6.0";
+				"CLANG_ENABLE_MODULES" = "YES";
+				"CLANG_ENABLE_OBJC_ARC" = "YES";
+				"CODE_SIGN_IDENTITY" = "-";
+				"CODE_SIGN_STYLE" = "Manual";
+				"COMBINE_HIDPI_IMAGES" = "YES";
+				"GCC_C_LANGUAGE_STANDARD" = "gnu17";
+				"CLANG_WARN_DOCUMENTATION_COMMENTS" = "YES";
+				"GCC_WARN_UNUSED_VARIABLE" = "YES";
+				"CLANG_WARN_UNREACHABLE_CODE" = "YES";
+				"PROVISIONING_PROFILE_SUPPORTED" = "NO";
+				"PLANNER_APP_BUNDLE_IDENTIFIER" = "local.planner.Planner";
+				"PLANNER_APP_ENTITLEMENTS" = "Planner/Planner.entitlements";
+				"PLANNER_WIDGET_APP_GROUP" = "group.local.planner.today";
+				"SWIFT_OPTIMIZATION_LEVEL" = "-Onone";
+				"DEBUG_INFORMATION_FORMAT" = "dwarf";
+				"SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "$(inherited) DEBUG";
+				"ENABLE_TESTABILITY" = "YES";
+				"ONLY_ACTIVE_ARCH" = "YES";
+			};
+		};
+		"35B1014F135DE9B45529B733" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"SDKROOT" = "macosx";
+				"MACOSX_DEPLOYMENT_TARGET" = "26.0";
+				"SWIFT_VERSION" = "6.0";
+				"CLANG_ENABLE_MODULES" = "YES";
+				"CLANG_ENABLE_OBJC_ARC" = "YES";
+				"CODE_SIGN_IDENTITY" = "-";
+				"CODE_SIGN_STYLE" = "Manual";
+				"COMBINE_HIDPI_IMAGES" = "YES";
+				"GCC_C_LANGUAGE_STANDARD" = "gnu17";
+				"CLANG_WARN_DOCUMENTATION_COMMENTS" = "YES";
+				"GCC_WARN_UNUSED_VARIABLE" = "YES";
+				"CLANG_WARN_UNREACHABLE_CODE" = "YES";
+				"PROVISIONING_PROFILE_SUPPORTED" = "NO";
+				"PLANNER_APP_BUNDLE_IDENTIFIER" = "local.planner.Planner";
+				"PLANNER_APP_ENTITLEMENTS" = "Planner/Planner.entitlements";
+				"PLANNER_WIDGET_APP_GROUP" = "group.local.planner.today";
+				"SWIFT_OPTIMIZATION_LEVEL" = "-O";
+				"DEBUG_INFORMATION_FORMAT" = "dwarf-with-dsym";
+			};
+		};
+		"442D61E217DD044EA4245BF2" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = ("488864B3D19480A82F7F1786", "35B1014F135DE9B45529B733");
+			"defaultConfigurationIsVisible" = 0;
+			"defaultConfigurationName" = "Release";
+		};
+		"543CB531DCD3C74E84110B0A" = {
+			"isa" = "XCLocalSwiftPackageReference";
+			"relativePath" = "Packages/PlannerLocalization";
+		};
+		"F00A3114FECE325544C8D53F" = {
+			"isa" = "XCSwiftPackageProductDependency";
+			"productName" = "PlannerLocalization";
+			"package" = "543CB531DCD3C74E84110B0A";
+		};
+		"523878C5451958612E594FC3" = {
+			"isa" = "PBXBuildFile";
+			"productRef" = "F00A3114FECE325544C8D53F";
+		};
+		"03606639F781D8794E00AF03" = {
+			"isa" = "PBXFileSystemSynchronizedRootGroup";
+			"path" = "TodayWidgetShared";
+			"sourceTree" = "<group>";
+		};
+		"66332D41A4DCEC022D9AEE99" = {
+			"isa" = "PBXFileSystemSynchronizedRootGroup";
+			"path" = "Planner";
+			"sourceTree" = "<group>";
+		};
+		"0422B35A368B797F6AC12F60" = {
+			"isa" = "PBXFileReference";
+			"explicitFileType" = "wrapper.application";
+			"includeInIndex" = 0;
+			"path" = "Takt.app";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+		"E95622D03D4488C5502B5907" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = 2147483647;
+			"files" = ();
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"93B25A81274F5B8C2554DD82" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = 2147483647;
+			"files" = ("523878C5451958612E594FC3");
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"2C40C91FAFFECD50053791E1" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = 2147483647;
+			"files" = ();
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"66CF64612E6C79C62579B6FF" = {
+			"isa" = "PBXContainerItemProxy";
+			"containerPortal" = "244210E48437B6556980A702";
+			"proxyType" = 1;
+			"remoteGlobalIDString" = "4D1FE96A850B301D0187C20D";
+			"remoteInfo" = "TodayWidget";
+		};
+		"7DAFCDE1F6B99123FE7F68A0" = {
+			"isa" = "PBXTargetDependency";
+			"target" = "4D1FE96A850B301D0187C20D";
+			"targetProxy" = "66CF64612E6C79C62579B6FF";
+		};
+		"8683250C22E3FD79CABAC9A9" = {
+			"isa" = "PBXContainerItemProxy";
+			"containerPortal" = "244210E48437B6556980A702";
+			"proxyType" = 1;
+			"remoteGlobalIDString" = "C441AADEDC5D8AF6D1A6AD13";
+			"remoteInfo" = "QuickActionsWidget";
+		};
+		"26C887671A7575A3B1F8EFAF" = {
+			"isa" = "PBXTargetDependency";
+			"target" = "C441AADEDC5D8AF6D1A6AD13";
+			"targetProxy" = "8683250C22E3FD79CABAC9A9";
+		};
+		"E6BBBF170054B93F464EE5D2" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "F4FEF887F4FBF9471C61FC5B";
+			"settings" = {
+				"ATTRIBUTES" = ("CodeSignOnCopy", "RemoveHeadersOnCopy");
+			};
+		};
+		"0303828541699527A01C19C0" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "5C76D5DC52EEAD3AF1B84521";
+			"settings" = {
+				"ATTRIBUTES" = ("CodeSignOnCopy", "RemoveHeadersOnCopy");
+			};
+		};
+		"D01B6655FA0C346D45AAD2BD" = {
+			"isa" = "PBXCopyFilesBuildPhase";
+			"name" = "Embed Widget Extensions";
+			"buildActionMask" = 2147483647;
+			"dstPath" = "";
+			"dstSubfolderSpec" = 13;
+			"files" = ("E6BBBF170054B93F464EE5D2", "0303828541699527A01C19C0");
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"03A2B159487E8E32AB03F94A" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"PRODUCT_NAME" = "Takt";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "$(PLANNER_APP_BUNDLE_IDENTIFIER)";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"MARKETING_VERSION" = "0.3.49";
+				"CURRENT_PROJECT_VERSION" = "133";
+				"ARCHS" = "arm64";
+				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/../Frameworks", "@loader_path/../Frameworks");
+				"PRODUCT_MODULE_NAME" = "Planner";
+				"SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "$(inherited) $(PLANNER_EXTRA_SWIFT_FLAGS)";
+				"CODE_SIGN_ENTITLEMENTS" = "$(PLANNER_APP_ENTITLEMENTS)";
+				"ENABLE_APP_SANDBOX" = "YES";
+				"INFOPLIST_FILE" = "Configuration/Planner-Info.plist";
+				"ENABLE_HARDENED_RUNTIME" = "YES";
+				"ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME" = "AccentColor";
+				"ASSETCATALOG_COMPILER_APPICON_NAME" = "TasksIcon";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "Takt";
+				"INFOPLIST_KEY_LSApplicationCategoryType" = "public.app-category.productivity";
+				"INFOPLIST_KEY_NSMicrophoneUsageDescription" = "Takt использует микрофон, чтобы записать голос для расшифровки в заметке.";
+				"INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription" = "Takt нужен доступ к календарям для просмотра событий и планирования времени.";
+				"INFOPLIST_KEY_NSHumanReadableCopyright" = "";
+				"INFOPLIST_KEY_CFBundleDevelopmentRegion" = "ru";
+			};
+		};
+		"16E82FED77185BED858DCB3A" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"PRODUCT_NAME" = "Takt";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "$(PLANNER_APP_BUNDLE_IDENTIFIER)";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"MARKETING_VERSION" = "0.3.49";
+				"CURRENT_PROJECT_VERSION" = "133";
+				"ARCHS" = "arm64";
+				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/../Frameworks", "@loader_path/../Frameworks");
+				"PRODUCT_MODULE_NAME" = "Planner";
+				"SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "$(inherited) $(PLANNER_EXTRA_SWIFT_FLAGS)";
+				"CODE_SIGN_ENTITLEMENTS" = "$(PLANNER_APP_ENTITLEMENTS)";
+				"ENABLE_APP_SANDBOX" = "YES";
+				"INFOPLIST_FILE" = "Configuration/Planner-Info.plist";
+				"ENABLE_HARDENED_RUNTIME" = "YES";
+				"ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME" = "AccentColor";
+				"ASSETCATALOG_COMPILER_APPICON_NAME" = "TasksIcon";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "Takt";
+				"INFOPLIST_KEY_LSApplicationCategoryType" = "public.app-category.productivity";
+				"INFOPLIST_KEY_NSMicrophoneUsageDescription" = "Takt использует микрофон, чтобы записать голос для расшифровки в заметке.";
+				"INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription" = "Takt нужен доступ к календарям для просмотра событий и планирования времени.";
+				"INFOPLIST_KEY_NSHumanReadableCopyright" = "";
+				"INFOPLIST_KEY_CFBundleDevelopmentRegion" = "ru";
+			};
+		};
+		"5600B1999670AF5D8B86299B" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = ("03A2B159487E8E32AB03F94A", "16E82FED77185BED858DCB3A");
+			"defaultConfigurationIsVisible" = 0;
+			"defaultConfigurationName" = "Release";
+		};
+		"16FA1AFAA6E8E1ACA30CAE5C" = {
+			"isa" = "PBXNativeTarget";
+			"buildConfigurationList" = "5600B1999670AF5D8B86299B";
+			"buildPhases" = ("E95622D03D4488C5502B5907", "93B25A81274F5B8C2554DD82", "2C40C91FAFFECD50053791E1", "D01B6655FA0C346D45AAD2BD");
+			"buildRules" = ();
+			"dependencies" = ("7DAFCDE1F6B99123FE7F68A0", "26C887671A7575A3B1F8EFAF");
+			"fileSystemSynchronizedGroups" = ("66332D41A4DCEC022D9AEE99", "03606639F781D8794E00AF03");
+			"packageProductDependencies" = ("F00A3114FECE325544C8D53F");
+			"name" = "Planner";
+			"productName" = "Takt";
+			"productReference" = "0422B35A368B797F6AC12F60";
+			"productType" = "com.apple.product-type.application";
+		};
+		"D3E604AC4E0B2087BD49132C" = {
+			"isa" = "PBXFileSystemSynchronizedRootGroup";
+			"path" = "PlannerTests";
+			"sourceTree" = "<group>";
+		};
+		"91972F7AECAF4C518326D9F1" = {
+			"isa" = "PBXFileReference";
+			"explicitFileType" = "wrapper.cfbundle";
+			"includeInIndex" = 0;
+			"path" = "PlannerTests.xctest";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+		"82729FC7A049CB135B0207BA" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = 2147483647;
+			"files" = ();
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"F92E270CE1A006F86FD53FC1" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = 2147483647;
+			"files" = ();
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"148D4C60D18B0EE6D3B907B6" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = 2147483647;
+			"files" = ();
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"A9B987C22F5494B40DCB51D0" = {
+			"isa" = "PBXContainerItemProxy";
+			"containerPortal" = "244210E48437B6556980A702";
+			"proxyType" = 1;
+			"remoteGlobalIDString" = "16FA1AFAA6E8E1ACA30CAE5C";
+			"remoteInfo" = "Planner";
+		};
+		"629FD5F30C03DADBD3CA027D" = {
+			"isa" = "PBXTargetDependency";
+			"target" = "16FA1AFAA6E8E1ACA30CAE5C";
+			"targetProxy" = "A9B987C22F5494B40DCB51D0";
+		};
+		"14873239D9B2CE42DEFDB7FC" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "local.planner.PlannerTests";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"MARKETING_VERSION" = "0.3.49";
+				"CURRENT_PROJECT_VERSION" = "133";
+				"ARCHS" = "arm64";
+				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/../Frameworks", "@loader_path/../Frameworks");
+				"TEST_HOST" = "$(BUILT_PRODUCTS_DIR)/Takt.app/Contents/MacOS/Takt";
+				"BUNDLE_LOADER" = "$(TEST_HOST)";
+			};
+		};
+		"95D20A687E9C632B711EDBC4" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "local.planner.PlannerTests";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"MARKETING_VERSION" = "0.3.49";
+				"CURRENT_PROJECT_VERSION" = "133";
+				"ARCHS" = "arm64";
+				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/../Frameworks", "@loader_path/../Frameworks");
+				"TEST_HOST" = "$(BUILT_PRODUCTS_DIR)/Takt.app/Contents/MacOS/Takt";
+				"BUNDLE_LOADER" = "$(TEST_HOST)";
+			};
+		};
+		"D94C893420A147808C19EF71" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = ("14873239D9B2CE42DEFDB7FC", "95D20A687E9C632B711EDBC4");
+			"defaultConfigurationIsVisible" = 0;
+			"defaultConfigurationName" = "Release";
+		};
+		"465EDED657905185CD258528" = {
+			"isa" = "PBXNativeTarget";
+			"buildConfigurationList" = "D94C893420A147808C19EF71";
+			"buildPhases" = ("82729FC7A049CB135B0207BA", "F92E270CE1A006F86FD53FC1", "148D4C60D18B0EE6D3B907B6");
+			"buildRules" = ();
+			"dependencies" = ("629FD5F30C03DADBD3CA027D");
+			"fileSystemSynchronizedGroups" = ("D3E604AC4E0B2087BD49132C");
+			"packageProductDependencies" = ();
+			"name" = "PlannerTests";
+			"productName" = "PlannerTests";
+			"productReference" = "91972F7AECAF4C518326D9F1";
+			"productType" = "com.apple.product-type.bundle.unit-test";
+		};
+		"6E9A270DC0D4A8A5B77D7ED8" = {
+			"isa" = "PBXFileSystemSynchronizedRootGroup";
+			"path" = "PlannerUITests";
+			"sourceTree" = "<group>";
+		};
+		"C63AB516D857CE3DB2F90E29" = {
+			"isa" = "PBXFileReference";
+			"explicitFileType" = "wrapper.cfbundle";
+			"includeInIndex" = 0;
+			"path" = "PlannerUITests.xctest";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+		"1A97AAC04E5FBB82CDE70F94" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = 2147483647;
+			"files" = ();
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"EE5D5962F710EDC740AC8B1B" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = 2147483647;
+			"files" = ();
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"12EF56C38612E42ED8434B64" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = 2147483647;
+			"files" = ();
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"4E58ABDB0F042DCFC994DF37" = {
+			"isa" = "PBXContainerItemProxy";
+			"containerPortal" = "244210E48437B6556980A702";
+			"proxyType" = 1;
+			"remoteGlobalIDString" = "16FA1AFAA6E8E1ACA30CAE5C";
+			"remoteInfo" = "Planner";
+		};
+		"309D9EAF3FCAABEF3EECF842" = {
+			"isa" = "PBXTargetDependency";
+			"target" = "16FA1AFAA6E8E1ACA30CAE5C";
+			"targetProxy" = "4E58ABDB0F042DCFC994DF37";
+		};
+		"1F35F035A7CD00A9980270C3" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "local.planner.PlannerUITests";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"MARKETING_VERSION" = "0.3.49";
+				"CURRENT_PROJECT_VERSION" = "133";
+				"ARCHS" = "arm64";
+				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/../Frameworks", "@loader_path/../Frameworks");
+				"TEST_TARGET_NAME" = "Planner";
+			};
+		};
+		"9B8A41DA9BB3BA62CB2B0B42" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "local.planner.PlannerUITests";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"MARKETING_VERSION" = "0.3.49";
+				"CURRENT_PROJECT_VERSION" = "133";
+				"ARCHS" = "arm64";
+				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/../Frameworks", "@loader_path/../Frameworks");
+				"TEST_TARGET_NAME" = "Planner";
+			};
+		};
+		"5A25B93E9426EFE2E60EF1E1" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = ("1F35F035A7CD00A9980270C3", "9B8A41DA9BB3BA62CB2B0B42");
+			"defaultConfigurationIsVisible" = 0;
+			"defaultConfigurationName" = "Release";
+		};
+		"17340B50EFC12776113E06D2" = {
+			"isa" = "PBXNativeTarget";
+			"buildConfigurationList" = "5A25B93E9426EFE2E60EF1E1";
+			"buildPhases" = ("1A97AAC04E5FBB82CDE70F94", "EE5D5962F710EDC740AC8B1B", "12EF56C38612E42ED8434B64");
+			"buildRules" = ();
+			"dependencies" = ("309D9EAF3FCAABEF3EECF842");
+			"fileSystemSynchronizedGroups" = ("6E9A270DC0D4A8A5B77D7ED8");
+			"packageProductDependencies" = ();
+			"name" = "PlannerUITests";
+			"productName" = "PlannerUITests";
+			"productReference" = "C63AB516D857CE3DB2F90E29";
+			"productType" = "com.apple.product-type.bundle.ui-testing";
+		};
+		"726C68B4C06A914A902D6187" = {
+			"isa" = "PBXFileSystemSynchronizedRootGroup";
+			"path" = "TodayWidget";
+			"sourceTree" = "<group>";
+		};
+		"F4FEF887F4FBF9471C61FC5B" = {
+			"isa" = "PBXFileReference";
+			"explicitFileType" = "wrapper.app-extension";
+			"includeInIndex" = 0;
+			"path" = "TodayWidget.appex";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+		"B7D00F7928DD4802D3AB8D77" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = 2147483647;
+			"files" = ();
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"93362E00CBD030366FA10298" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = 2147483647;
+			"files" = ();
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"E6DFC6770753886F701988EE" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = 2147483647;
+			"files" = ();
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"DE7E523288F605328E6012C6" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "$(PLANNER_APP_BUNDLE_IDENTIFIER).TodayWidget";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"MARKETING_VERSION" = "0.3.49";
+				"CURRENT_PROJECT_VERSION" = "133";
+				"ARCHS" = "arm64";
+				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/../Frameworks", "@loader_path/../Frameworks");
+				"INFOPLIST_FILE" = "Configuration/TodayWidget-Info.plist";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "Takt";
+				"CODE_SIGN_ENTITLEMENTS" = "Configuration/TodayWidget.entitlements";
+				"APPLICATION_EXTENSION_API_ONLY" = "YES";
+				"ENABLE_APP_SANDBOX" = "YES";
+				"ENABLE_HARDENED_RUNTIME" = "YES";
+				"SKIP_INSTALL" = "YES";
+			};
+		};
+		"9F2250CCA3C818D48B04BD24" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "$(PLANNER_APP_BUNDLE_IDENTIFIER).TodayWidget";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"MARKETING_VERSION" = "0.3.49";
+				"CURRENT_PROJECT_VERSION" = "133";
+				"ARCHS" = "arm64";
+				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/../Frameworks", "@loader_path/../Frameworks");
+				"INFOPLIST_FILE" = "Configuration/TodayWidget-Info.plist";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "Takt";
+				"CODE_SIGN_ENTITLEMENTS" = "Configuration/TodayWidget.entitlements";
+				"APPLICATION_EXTENSION_API_ONLY" = "YES";
+				"ENABLE_APP_SANDBOX" = "YES";
+				"ENABLE_HARDENED_RUNTIME" = "YES";
+				"SKIP_INSTALL" = "YES";
+			};
+		};
+		"26ED461B8132B71C2AD051D4" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = ("DE7E523288F605328E6012C6", "9F2250CCA3C818D48B04BD24");
+			"defaultConfigurationIsVisible" = 0;
+			"defaultConfigurationName" = "Release";
+		};
+		"4D1FE96A850B301D0187C20D" = {
+			"isa" = "PBXNativeTarget";
+			"buildConfigurationList" = "26ED461B8132B71C2AD051D4";
+			"buildPhases" = ("B7D00F7928DD4802D3AB8D77", "93362E00CBD030366FA10298", "E6DFC6770753886F701988EE");
+			"buildRules" = ();
+			"dependencies" = ();
+			"fileSystemSynchronizedGroups" = ("726C68B4C06A914A902D6187", "03606639F781D8794E00AF03");
+			"packageProductDependencies" = ();
+			"name" = "TodayWidget";
+			"productName" = "TodayWidget";
+			"productReference" = "F4FEF887F4FBF9471C61FC5B";
+			"productType" = "com.apple.product-type.app-extension";
+		};
+		"59E57DF08883FC8D5C406C97" = {
+			"isa" = "PBXFileSystemSynchronizedRootGroup";
+			"path" = "QuickActionsWidget";
+			"sourceTree" = "<group>";
+		};
+		"5C76D5DC52EEAD3AF1B84521" = {
+			"isa" = "PBXFileReference";
+			"explicitFileType" = "wrapper.app-extension";
+			"includeInIndex" = 0;
+			"path" = "QuickActionsWidget.appex";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+		"EB139BF9443FE3ADF18E82D0" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = 2147483647;
+			"files" = ();
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"1EA17D47A846CF287814D755" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = 2147483647;
+			"files" = ();
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"3F318849DFCCE189A86D68A6" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = 2147483647;
+			"files" = ();
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"908592AF6951B4DC52A06167" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "$(PLANNER_APP_BUNDLE_IDENTIFIER).QuickActionsWidget";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"MARKETING_VERSION" = "0.3.49";
+				"CURRENT_PROJECT_VERSION" = "133";
+				"ARCHS" = "arm64";
+				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/../Frameworks", "@loader_path/../Frameworks");
+				"INFOPLIST_FILE" = "Configuration/QuickActionsWidget-Info.plist";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "Takt";
+				"CODE_SIGN_ENTITLEMENTS" = "Configuration/QuickActionsWidget.entitlements";
+				"APPLICATION_EXTENSION_API_ONLY" = "YES";
+				"ENABLE_APP_SANDBOX" = "YES";
+				"ENABLE_HARDENED_RUNTIME" = "YES";
+				"SKIP_INSTALL" = "YES";
+			};
+		};
+		"8EB185CEC87D605C672F1B70" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "$(PLANNER_APP_BUNDLE_IDENTIFIER).QuickActionsWidget";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"MARKETING_VERSION" = "0.3.49";
+				"CURRENT_PROJECT_VERSION" = "133";
+				"ARCHS" = "arm64";
+				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/../Frameworks", "@loader_path/../Frameworks");
+				"INFOPLIST_FILE" = "Configuration/QuickActionsWidget-Info.plist";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "Takt";
+				"CODE_SIGN_ENTITLEMENTS" = "Configuration/QuickActionsWidget.entitlements";
+				"APPLICATION_EXTENSION_API_ONLY" = "YES";
+				"ENABLE_APP_SANDBOX" = "YES";
+				"ENABLE_HARDENED_RUNTIME" = "YES";
+				"SKIP_INSTALL" = "YES";
+			};
+		};
+		"D6CFB4130A14D4441D9B99D8" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = ("908592AF6951B4DC52A06167", "8EB185CEC87D605C672F1B70");
+			"defaultConfigurationIsVisible" = 0;
+			"defaultConfigurationName" = "Release";
+		};
+		"C441AADEDC5D8AF6D1A6AD13" = {
+			"isa" = "PBXNativeTarget";
+			"buildConfigurationList" = "D6CFB4130A14D4441D9B99D8";
+			"buildPhases" = ("EB139BF9443FE3ADF18E82D0", "1EA17D47A846CF287814D755", "3F318849DFCCE189A86D68A6");
+			"buildRules" = ();
+			"dependencies" = ();
+			"fileSystemSynchronizedGroups" = ("59E57DF08883FC8D5C406C97", "03606639F781D8794E00AF03");
+			"packageProductDependencies" = ();
+			"name" = "QuickActionsWidget";
+			"productName" = "QuickActionsWidget";
+			"productReference" = "5C76D5DC52EEAD3AF1B84521";
+			"productType" = "com.apple.product-type.app-extension";
+		};
+		"0A3E27B8CA818264D75C8D81" = {
+			"isa" = "PBXGroup";
+			"children" = ("0422B35A368B797F6AC12F60", "91972F7AECAF4C518326D9F1", "C63AB516D857CE3DB2F90E29", "F4FEF887F4FBF9471C61FC5B", "5C76D5DC52EEAD3AF1B84521");
+			"name" = "Products";
+			"sourceTree" = "<group>";
+		};
+		"0D6E4079E36703EBD37C0072" = {
+			"isa" = "PBXGroup";
+			"children" = ("03606639F781D8794E00AF03", "66332D41A4DCEC022D9AEE99", "D3E604AC4E0B2087BD49132C", "6E9A270DC0D4A8A5B77D7ED8", "726C68B4C06A914A902D6187", "59E57DF08883FC8D5C406C97", "0A3E27B8CA818264D75C8D81");
+			"sourceTree" = "<group>";
+		};
+		"244210E48437B6556980A702" = {
+			"isa" = "PBXProject";
+			"attributes" = {
+				"BuildIndependentTargetsInParallel" = "YES";
+				"LastUpgradeCheck" = "2650";
+				"TargetAttributes" = {
+					"16FA1AFAA6E8E1ACA30CAE5C" = {
+						"CreatedOnToolsVersion" = "26.5";
+					};
+					"465EDED657905185CD258528" = {
+						"TestTargetID" = "16FA1AFAA6E8E1ACA30CAE5C";
+					};
+					"17340B50EFC12776113E06D2" = {
+						"TestTargetID" = "16FA1AFAA6E8E1ACA30CAE5C";
+					};
+				};
+			};
+			"buildConfigurationList" = "442D61E217DD044EA4245BF2";
+			"compatibilityVersion" = "Xcode 16.0";
+			"developmentRegion" = "ru";
+			"knownRegions" = ("ru", "en", "Base");
+			"mainGroup" = "0D6E4079E36703EBD37C0072";
+			"productRefGroup" = "0A3E27B8CA818264D75C8D81";
+			"projectDirPath" = "";
+			"projectRoot" = "";
+			"targets" = ("16FA1AFAA6E8E1ACA30CAE5C", "465EDED657905185CD258528", "17340B50EFC12776113E06D2", "4D1FE96A850B301D0187C20D", "C441AADEDC5D8AF6D1A6AD13");
+			"preferredProjectObjectVersion" = 77;
+			"packageReferences" = ("543CB531DCD3C74E84110B0A");
+		};
+	};
+	"rootObject" = "244210E48437B6556980A702";
+}

@@ -1,0 +1,35 @@
+{
+  "fill": {
+    "solid": "srgb:0.99127,0.96547,0.94352,1"
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "tasks-icon.png",
+          "name": "Checklist",
+          "glass": false,
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

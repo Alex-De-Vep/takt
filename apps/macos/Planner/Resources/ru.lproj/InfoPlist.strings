@@ -1,0 +1,6 @@
+/* Название приложения в Finder, Dock и системных меню macOS. */
+"CFBundleDisplayName" = "Takt";
+"CFBundleName" = "Takt";
+
+"NSMicrophoneUsageDescription" = "Takt использует микрофон, чтобы записать голос для расшифровки в заметке.";
+"NSCalendarsFullAccessUsageDescription" = "Takt нужен доступ к календарям для просмотра событий и планирования времени.";
