@@ -7,7 +7,10 @@ struct AssistantUsageButton: View {
 
     var body: some View {
         Button { expanded.toggle() } label: {
-            Image(systemName: "chart.bar").font(.caption).padding(4)
+            Image(systemName: "chart.bar")
+                .font(.caption)
+                .foregroundStyle(PlannerStyle.assistantGradient)
+                .padding(4)
         }
         .buttonStyle(.borderless)
         .help(strings["Расход"])

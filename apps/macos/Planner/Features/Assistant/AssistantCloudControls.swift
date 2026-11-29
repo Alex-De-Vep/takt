@@ -1,5 +1,20 @@
 import SwiftUI
 
+struct AssistantMenuLabel<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        HStack(spacing: 4) {
+            content
+            Image(systemName: "chevron.down")
+                .font(.caption2.bold())
+                .accessibilityHidden(true)
+        }
+        .foregroundStyle(PlannerStyle.assistantGradient)
+        .contentShape(Rectangle())
+    }
+}
+
 /// Один список моделей в чате, с настройками подключения отдельно от отправки сообщения.
 struct AssistantModelPicker: View {
     @Environment(\.translations) private var strings
@@ -26,8 +41,11 @@ struct AssistantModelPicker: View {
                             else { Text(effortLabel(effort)) }
                         }
                     }
-                } label: { Image(systemName: "slider.horizontal.3") }
-                .menuStyle(.borderlessButton).fixedSize()
+                } label: {
+                    AssistantMenuLabel { Image(systemName: "slider.horizontal.3") }
+                }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+                .fixedSize()
                 .help(strings["Глубина рассуждения"] + " · " + (service.cloudEffort.map(effortLabel) ?? strings["По умолчанию"]))
                 .accessibilityLabel(strings["Глубина рассуждения"])
                 .accessibilityValue(service.cloudEffort.map(effortLabel) ?? strings["По умолчанию"])
@@ -59,7 +77,6 @@ struct AssistantChatModelMenu: View {
                 modelMenu(models, selected: selected, title: title)
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
                     .fixedSize(horizontal: true, vertical: false)
-                    .foregroundStyle(PlannerStyle.assistantAccent)
             } else {
                 modelMenu(models, selected: selected, title: title).menuStyle(.borderedButton).frame(maxWidth: 245)
             }
@@ -97,17 +114,18 @@ struct AssistantChatModelMenu: View {
             }
         } label: {
             if configureModels != nil {
-                HStack(spacing: 4) {
-                    if let selected {
-                        if let logo = selected.brandLogo {
-                            Image(logo).renderingMode(.template).resizable().scaledToFit()
-                                .frame(width: 15, height: 15).accessibilityHidden(true)
-                        } else {
-                            Image(systemName: "cpu").accessibilityHidden(true)
+                AssistantMenuLabel {
+                    HStack(spacing: 4) {
+                        if let selected {
+                            if let logo = selected.brandLogo {
+                                Image(logo).renderingMode(.template).resizable().scaledToFit()
+                                    .frame(width: 15, height: 15).accessibilityHidden(true)
+                            } else {
+                                Image(systemName: "cpu").accessibilityHidden(true)
+                            }
                         }
+                        Text(title).lineLimit(1)
                     }
-                    Text(title).lineLimit(1)
-                    Image(systemName: "chevron.down").font(.caption2.bold()).accessibilityHidden(true)
                 }
                 .frame(maxWidth: 164, alignment: .leading).contentShape(Rectangle())
             } else { Text(title).lineLimit(1) }
