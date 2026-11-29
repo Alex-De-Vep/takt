@@ -12,10 +12,10 @@ enum PlannerStyle {
 
     private static let assistantBlue: UInt32 = 0x2E58FF
     static let assistantAccent = Color(nsColor: rgb(assistantBlue))
-    private static let calendarAccentLight: UInt32 = 0x456FAF
-    static let calendarAccent = color(light: calendarAccentLight, dark: 0x8EB9F2)
-    static let calendarControlTint = Color(nsColor: rgb(calendarAccentLight))
-    static let calendarAccentForeground = color(light: 0xFFFFFF, dark: 0x151B2D)
+    // Синее кольцо иконки Takt.
+    static let calendarAccent = Color(nsColor: rgb(0x2977D7))
+    static let calendarControlTint = calendarAccent
+    static let calendarAccentForeground = Color.white
     static let assistantUserMessageBackground = color(light: 0xEDF1F8, dark: 0x282C37)
     static let assistantGradient = LinearGradient(stops: [
         (assistantBlue, 0.000), (0x584FFF, 0.083), (0x7446FC, 0.167),

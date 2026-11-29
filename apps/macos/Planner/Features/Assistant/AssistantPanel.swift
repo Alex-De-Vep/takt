@@ -119,15 +119,23 @@ struct AssistantPanel: View {
                     }
                     Divider()
                     Button(strings["Очистить историю"], role: .destructive) { showClear = true }
-                } label: { Label(strings["История"], systemImage: "clock.arrow.circlepath") }
+                } label: {
+                    AssistantMenuLabel {
+                        Label(strings["История"], systemImage: "clock.arrow.circlepath")
+                    }
+                }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+                .accessibilityLabel(strings["История"])
                 .disabled(service.generating || service.applying)
                 Spacer(minLength: 4)
-                Button { service.newConversation() } label: { Image(systemName: "square.and.pencil") }
+                Button { service.newConversation() } label: {
+                    Image(systemName: "square.and.pencil")
+                        .foregroundStyle(PlannerStyle.assistantGradient)
+                }
                 .accessibilityLabel(strings["Новый разговор"])
                 .help(strings["Новый разговор"]).disabled(service.generating || service.applying)
             }
             .buttonStyle(.borderless)
-            .foregroundStyle(PlannerStyle.assistantAccent)
             .padding(.horizontal, 16).padding(.vertical, 10)
             if showClear {
                 VStack(alignment: .leading, spacing: 8) {
@@ -489,8 +497,13 @@ struct AssistantPanel: View {
                         .disabled(selectedTask == nil || !canPropose || service.generating || service.applying)
                         Toggle(strings["Использовать заметку"], isOn: $useNote)
                             .disabled(openNote == nil || service.generating || service.applying)
-                    } label: { Image(systemName: "scope") }.menuStyle(.borderlessButton).fixedSize()
-                        .help(strings["Контекст сообщения"])
+                    } label: {
+                        AssistantMenuLabel { Image(systemName: "scope") }
+                    }
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+                    .fixedSize()
+                    .accessibilityLabel(strings["Контекст сообщения"])
+                    .help(strings["Контекст сообщения"])
                 }
             }
         }
