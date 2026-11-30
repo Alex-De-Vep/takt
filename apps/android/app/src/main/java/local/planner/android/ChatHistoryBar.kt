@@ -12,8 +12,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,13 +39,21 @@ internal fun ChatHistoryBar(chat: ChatState, controller: ChatController, enabled
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TextButton(onClick = { clearFocus(); showing = true }, enabled = enabled) {
-            Glyph(R.drawable.ic_clock, size = 18.dp, tint = LocalContentColor.current)
-            Text(stringResource(R.string.chat_history), Modifier.padding(start = 8.dp))
+            Row(
+                if (enabled) Modifier.foregroundGradient(AssistantActionGradient) else Modifier,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Glyph(R.drawable.ic_clock, size = 18.dp, tint = LocalContentColor.current)
+                Text(stringResource(R.string.chat_history))
+            }
         }
         Spacer(Modifier.weight(1f))
-        ActionIcon(R.drawable.ic_edit, R.string.chat_new_thread, enabled = enabled) {
-            clearFocus()
-            controller.newThread()
+        IconButton(onClick = { clearFocus(); controller.newThread() }, enabled = enabled) {
+            Glyph(
+                R.drawable.ic_edit, stringResource(R.string.chat_new_thread), tint = LocalContentColor.current,
+                gradient = AssistantActionGradient.takeIf { enabled },
+            )
         }
     }
     if (showing) AlertDialog(

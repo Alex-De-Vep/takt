@@ -163,22 +163,7 @@ private fun ChatThreadScreen(
                 R.string.chat_empty_title,
                 if (chat.profiles.isEmpty()) R.string.chat_empty_hint else R.string.chat_no_visible_models,
                 iconContent = { ChatWelcomeIcon(it) },
-                footer = {
-                    Button(
-                        onClick = openSettings,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
-                        contentPadding = PaddingValues(0.dp),
-                    ) {
-                        Box(
-                            Modifier.background(AssistantActionGradient)
-                                .heightIn(min = ButtonDefaults.MinHeight)
-                                .padding(ButtonDefaults.ContentPadding),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(stringResource(R.string.chat_connect_action))
-                        }
-                    }
-                },
+                footer = { ChatConnectButton(onClick = openSettings) },
             )
         }
         chat.message?.let {
@@ -299,7 +284,7 @@ private fun ChatThreadScreen(
             if (chat.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             chat.message?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
             if (chat.model.isEmpty()) {
-                TextButton(onClick = openSettings) { Text(stringResource(R.string.chat_connect_action)) }
+                ChatConnectButton(onClick = openSettings)
             } else {
                 ChatMessageInput(
                     prompt = prompt,
@@ -376,6 +361,24 @@ private fun ChatThreadScreen(
     }
 }
 
+@Composable
+private fun ChatConnectButton(onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color.White),
+        contentPadding = PaddingValues(0.dp),
+    ) {
+        Box(
+            Modifier.background(AssistantActionGradient)
+                .heightIn(min = ButtonDefaults.MinHeight)
+                .padding(ButtonDefaults.ContentPadding),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(stringResource(R.string.chat_connect_action))
+        }
+    }
+}
+
 private const val CHAT_INLINE_CHARACTERS = 1600
 private const val CHAT_INLINE_LINES = 12
 
@@ -393,8 +396,8 @@ private fun ChatMessageBubble(
         Surface(
             modifier = Modifier.align(if (userMessage) Alignment.End else Alignment.Start),
             shape = MaterialTheme.shapes.large,
-            color = if (userMessage) colors.primaryContainer else colors.surfaceContainerLow,
-            contentColor = if (userMessage) colors.onPrimaryContainer else colors.onSurface,
+            color = if (userMessage) colors.primaryContainer else Color.Transparent,
+            contentColor = colors.onSurface,
         ) {
             Column(if (userMessage) Modifier else Modifier.background(AssistantReplyGradient)) {
                 if (line.text.isNotBlank()) {
@@ -457,7 +460,10 @@ private fun ChatMessageInput(
     ) {
         if (showAttach) {
             IconButton(onClick = attach, enabled = attachEnabled) {
-                Glyph(R.drawable.ic_attach, stringResource(R.string.chat_attach_context), LocalContentColor.current)
+                Glyph(
+                    R.drawable.ic_attach, stringResource(R.string.chat_attach_context), tint = LocalContentColor.current,
+                    gradient = AssistantActionGradient.takeIf { attachEnabled },
+                )
             }
         }
         PlannerTextField(text, {
@@ -589,8 +595,13 @@ private fun ChatHeading(activeModel: String?, chooseModel: () -> Unit) {
         if (activeModel != null) {
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                 TextButton(onClick = chooseModel, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                    Text(activeModel, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Glyph(R.drawable.ic_chevron_down, tint = LocalContentColor.current)
+                    Row(
+                        Modifier.foregroundGradient(AssistantActionGradient),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(activeModel, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Glyph(R.drawable.ic_chevron_down, tint = LocalContentColor.current)
+                    }
                 }
             }
         }
