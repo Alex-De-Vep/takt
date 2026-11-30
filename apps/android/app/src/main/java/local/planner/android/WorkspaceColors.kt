@@ -61,13 +61,17 @@ private fun ColorScheme.withAccent(primary: Long, onPrimary: Long, container: Lo
         surfaceTint = Color(primary),
     )
 
-// Equally spaced samples from the gradient strip in planner_icon_artwork.png.
-private val AssistantGradientColors = listOf(
-    Color(0xFF3672F7), Color(0xFF2F67FC), Color(0xFF445CFB), Color(0xFF7551F7),
-    Color(0xFF9B47ED), Color(0xFFBE3EDF), Color(0xFFDF35CC), Color(0xFFE730A6),
-    Color(0xFFEF2C82), Color(0xFFF6295F), Color(0xFFFB2834), Color(0xFFFD2715), Color(0xFFFD2501),
+// Match PlannerStyle.assistantGradient on macOS.
+private val AssistantGradientStops = arrayOf(
+    0.000f to Color(AssistantBlue), 0.083f to Color(0xFF584FFF), 0.167f to Color(0xFF7446FC),
+    0.250f to Color(0xFF8C3DF4), 0.333f to Color(0xFFA134E8), 0.417f to Color(0xFFB42BD9),
+    0.500f to Color(0xFFC51FC6), 0.583f to Color(0xFFD410B1), 0.667f to Color(0xFFE0009A),
+    0.750f to Color(0xFFEA0080), 0.833f to Color(0xFFF20066), 0.917f to Color(0xFFF90046),
+    1.000f to Color(0xFFFF0000),
 )
 
-internal val AssistantActionGradient = Brush.linearGradient(AssistantGradientColors)
-internal val AssistantNavigationGradient = Brush.horizontalGradient(AssistantGradientColors)
-internal val AssistantReplyGradient = Brush.linearGradient(AssistantGradientColors.map { it.copy(alpha = 0.13f) })
+internal val AssistantActionGradient = Brush.linearGradient(*AssistantGradientStops)
+internal val AssistantNavigationGradient = Brush.horizontalGradient(*AssistantGradientStops)
+internal val AssistantReplyGradient = Brush.linearGradient(
+    *AssistantGradientStops.map { (position, color) -> position to color.copy(alpha = 0.13f) }.toTypedArray(),
+)

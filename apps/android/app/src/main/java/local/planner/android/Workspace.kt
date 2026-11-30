@@ -628,16 +628,22 @@ internal fun Glyph(
     size: Dp = 24.dp,
     gradient: Brush? = null,
 ) {
-    val mask = if (gradient == null) Modifier else Modifier
-        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    val modifier = Modifier.size(size)
+    Icon(
+        painterResource(id), description,
+        if (gradient == null) modifier else modifier.foregroundGradient(gradient),
+        tint = tint,
+    )
+}
+
+internal fun Modifier.foregroundGradient(brush: Brush): Modifier =
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
         .drawWithCache {
             onDrawWithContent {
                 drawContent()
-                drawRect(brush = gradient, blendMode = BlendMode.SrcIn)
+                drawRect(brush = brush, blendMode = BlendMode.SrcIn)
             }
         }
-    Icon(painterResource(id), description, Modifier.size(size).then(mask), tint = tint)
-}
 
 @Composable
 internal fun ActionIcon(
