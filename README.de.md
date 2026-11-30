@@ -28,7 +28,7 @@ Takt vereint Aufgaben, Tagesplanung und Kalender auf macOS und Android. Auf dem 
 - **Fristen.** Lege ein Datum und bei Bedarf eine Uhrzeit fest. Die Frist ist unabhängig von Kalendereinträgen. Erinnerungen folgen Änderungen an der Frist und werden beim Abschließen oder Löschen der Aufgabe entfernt.
 - **Tagesplanung prüfen.** Aktiviere „Time to review your tasks“ in den Einstellungen. Wähle eine Uhrzeit und beschränke die Erinnerung bei Bedarf auf Werktage. Sie ist standardmäßig ausgeschaltet.
 - **Kalender in der Seitenleiste.** Die kompakte Monatsansicht wird durch eine Agenda für einen Tag, drei Tage oder eine Woche ergänzt. Die Agenda lässt sich vertikal oder horizontal anzeigen.
-- **Zeit für Aufgaben.** Erstelle einzelne Termine oder plane mehrere Zeitblöcke für eine Aufgabe. Bearbeite beschreibbare Einzeltermine, verschiebe sie auf andere Tage und mache Verschiebungen rückgängig.
+- **Kalendertermine.** Erstelle einzelne Termine. Bearbeite beschreibbare Einzeltermine, verschiebe sie auf andere Tage und mache Verschiebungen rückgängig.
 - **Suche.** Suche im aktuellen Bereich nach Aufgabentiteln und Beschreibungen.
 - **Native macOS-Oberfläche.** Helle und dunkle Darstellung, transparente Seitenleisten, Tastenkürzel sowie eine englische und russische Oberfläche.
 
@@ -74,13 +74,13 @@ Der Client läuft ab **Android 8.0**. Er bietet Aufgabenlisten, Teilaufgaben, Fr
 
 Drücke **⌘N**, um eine Aufgabe anzulegen. Gib einen Titel ein und wechsle mit **Return** zur Beschreibung. Markiere die Aufgabe mit einem Stern, füge über die Checklisten-Schaltfläche Teilaufgaben hinzu oder öffne den Kalender über die rechte Schaltfläche in der Symbolleiste.
 
-Neue Aufgaben werden im geöffneten Ordner angelegt. In „Today“ landen sie mit einem Stern im „Inbox“, in „All Tasks“ landen sie ebenfalls im „Inbox“. Die Wochen- und Monatsordner sind dauerhaft. Ein Datumswechsel verschiebt keine Aufgaben. Die Kopfzeile zählt nur aktive Suchergebnisse. Beim Verschieben bleiben Inhalt, Frist, Erinnerungen und Kalenderverknüpfungen erhalten.
+Neue Aufgaben werden im geöffneten Ordner angelegt. In „Today“ landen sie mit einem Stern im „Inbox“, in „All Tasks“ landen sie ebenfalls im „Inbox“. Die Wochen- und Monatsordner sind dauerhaft. Ein Datumswechsel verschiebt keine Aufgaben. Die Kopfzeile zählt nur aktive Suchergebnisse. Beim Verschieben bleiben Inhalt, Frist und Erinnerungen erhalten.
 
-Ein Ordnerwechsel schließt die ausgewählte Aufgabe und klappt abgeschlossene Aufgaben ein. Wähle eine Aufgabe, um sie zu öffnen. Neu angelegte Aufgaben und Aufgaben aus Kalenderverknüpfungen oder Benachrichtigungen öffnen sich direkt. Wenn du die geöffnete Aufgabe löschst, wird die Auswahl aufgehoben.
+Ein Ordnerwechsel schließt die ausgewählte Aufgabe und klappt abgeschlossene Aufgaben ein. Wähle eine Aufgabe, um sie zu öffnen. Neu angelegte Aufgaben und Aufgaben aus Benachrichtigungen öffnen sich direkt. Wenn du die geöffnete Aufgabe löschst, wird die Auswahl aufgehoben.
 
 Klicke auf den Text oder die freie Fläche einer Zeile, um die Aufgabe zu öffnen. Stern und Erledigt-Schaltfläche funktionieren unabhängig voneinander. Titel, Beschreibung und Teilaufgaben bleiben auch bei erledigten Aufgaben bearbeitbar.
 
-Der Kalenderzugriff ist optional. Nach der Freigabe verwendet die App die in macOS eingerichteten Kalender. **Schedule time for task** erstellt einen Termin, der mit der ausgewählten Aufgabe verknüpft ist.
+Der Kalenderzugriff ist optional. Nach der Freigabe verwendet die App die in macOS eingerichteten Kalender. Wähle **Event** im Kalenderbereich, um einen Termin zu erstellen.
 
 Richte Erinnerungen über **⌘, → Notifications** ein. Bei einer Frist mit Uhrzeit erscheint die Erinnerung zum eingestellten Zeitpunkt. Bei einem Datum ohne Uhrzeit gilt die gewählte Standardzeit, zunächst 09:00 Uhr. macOS fragt beim ersten Setzen einer Frist oder beim Aktivieren von Benachrichtigungen nach der Erlaubnis. **Test notification** plant eine Nachricht in fünf Sekunden. macOS liefert geplante Benachrichtigungen auch bei geschlossener App.
 
@@ -103,7 +103,6 @@ Deine Aufgaben sind auf deinem Gerät verfügbar. Wenn du die Cloud-Synchronisie
 - Für die Cloud-Synchronisierung ist ein Konto erforderlich. Auf dem Mac ist die lokale Speicherung ohne Konto möglich.
 - Beschreibungen bestehen aus Klartext. Fett- und Kursivschrift werden nicht unterstützt.
 - Serientermine, Ausnahmen von Terminserien und schreibgeschützte Kalender lassen sich ansehen.
-- Beim Löschen einer Aufgabe bleiben ihre Kalendereinträge erhalten. Die Terminplanung ist unabhängig vom Abschluss einer Aufgabe.
 - Die App meldet alle zukünftigen Fristen an macOS. Bei begrenzter Warteschlange haben die nächsten Fristen und wiederkehrende Erinnerungen Vorrang. Beim Start, beim Aktivieren der App und bei Aufgabenänderungen wird die Warteschlange aufgefüllt. Die Benachrichtigungseinstellungen und der Fokusmodus von macOS steuern die Anzeige von Bannern.
 - Die App wird weiterentwickelt. Sichere dein System, bevor du wichtige Daten darin verwaltest.
 

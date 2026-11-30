@@ -52,7 +52,6 @@ import SwiftData
                     item.isCompleted = order == 0
                     context.insert(item)
                 }
-                context.insert(TaskEventLink(task: task, event: events[0]))
             }
             if index == 4 { task.completedAt = .now }
         }

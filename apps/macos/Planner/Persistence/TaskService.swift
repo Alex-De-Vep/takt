@@ -287,47 +287,6 @@ final class TaskService {
         return saved
     }
 
-    @discardableResult
-    func link(_ event: CalendarEvent, to task: PlannerTask) -> Bool {
-        guard !(task.eventLinks ?? []).contains(where: { $0.eventIdentifier == event.identifier }) else { return true }
-        return persist(reportError: false) { context.insert(TaskEventLink(task: task, event: event)) }
-    }
-
-    @discardableResult
-    func removeLink(_ link: TaskEventLink) -> Bool { persist { context.delete(link) } }
-
-    func refreshLink(_ link: TaskEventLink, event: CalendarEvent) {
-        guard link.eventIdentifier != event.identifier || link.externalIdentifier != event.externalIdentifier
-                || link.lastTitle != event.title || link.lastStart != event.start else { return }
-        persist {
-            link.eventIdentifier = event.identifier; link.externalIdentifier = event.externalIdentifier
-            link.lastTitle = event.title; link.lastStart = event.start
-        }
-    }
-
-    /// EventKit уже сохранил перенос; при ошибке повторяем только локальное обновление связей.
-    func refreshEventLinks(_ links: [TaskEventLink], event: CalendarEvent) -> Bool {
-        guard !links.isEmpty else { return true }
-        let snapshots = links.map { (link: $0, identifier: $0.eventIdentifier, external: $0.externalIdentifier,
-                                     title: $0.lastTitle, start: $0.lastStart) }
-        let saved = persist(reportError: false) {
-            for link in links where !link.isDeleted {
-                link.eventIdentifier = event.identifier; link.externalIdentifier = event.externalIdentifier
-                link.lastTitle = event.title; link.lastStart = event.start
-            }
-            // Фиксируем изменения в транзакции до save: rollback должен восстановить и живые объекты интерфейса.
-            context.processPendingChanges()
-        }
-        if !saved {
-            // SwiftData может оставить старый экземпляр @Query с изменёнными полями после rollback.
-            for snapshot in snapshots where !snapshot.link.isDeleted {
-                snapshot.link.eventIdentifier = snapshot.identifier; snapshot.link.externalIdentifier = snapshot.external
-                snapshot.link.lastTitle = snapshot.title; snapshot.link.lastStart = snapshot.start
-            }
-        }
-        return saved
-    }
-
     func toggleCompleted(_ task: PlannerTask, now: Date = .now) {
         // Дата вместо Bool пригодится для будущей истории выполненных задач.
         if persist({ task.completedAt = task.isCompleted ? nil : now; task.updatedAt = now }) {

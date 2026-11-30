@@ -43,7 +43,7 @@ import Testing
         #expect(!payload.contains("Личные заметки"))
     }
 
-    @Test func creationClarifiesThenSavesOneEventLinkedToCurrentTask() async throws {
+    @Test func creationClarifiesThenSavesOneStandaloneEvent() async throws {
         let container = try PlannerPersistence.makeContainer(inMemory: true)
         let task = PlannerTask(title: "Подготовить отчёт")
         container.mainContext.insert(task)
@@ -53,7 +53,7 @@ import Testing
         let (service, directory) = makeService()
         defer { try? FileManager.default.removeItem(at: directory) }
         let original = try #require(service.current)
-        let incomplete = AssistantService.calendarReply(.init(operation: .create, date: day, linkCurrentTask: true),
+        let incomplete = AssistantService.calendarReply(.init(operation: .create, title: task.title, date: day),
             to: original, context: try context(task: task), calendar: calendar, visibleIDs: nil, usage: nil)
         let pending = try #require(incomplete.actions.first)
         #expect(incomplete.messages.last?.questions.first?.text == "Во сколько запланировать событие?")
@@ -62,17 +62,17 @@ import Testing
             to: incomplete, context: try context(), calendar: calendar, visibleIDs: nil, usage: nil)
         let ready = try #require(completed.actions.first)
         #expect(ready.id == pending.id)
-        #expect(ready.proposal.linkTo == task.id.uuidString)
+        #expect(ready.proposal.linkTo == nil)
         service.archive.threads[0] = completed
         await service.apply(taskService: tasks, calendar: calendar, folders: [], actionID: ready.id)
         await service.apply(taskService: tasks, calendar: calendar, folders: [], actionID: ready.id)
         #expect(fake.saves == 1)
         #expect(fake.values.first?.title == task.title)
-        #expect(task.eventLinks?.count == 1)
+        #expect(task.eventLinks?.isEmpty == true)
         #expect(service.current?.visibleActions.isEmpty == true)
     }
 
-    @Test func editedTaskDisappearsAndStillLinksToEventOnRetry() async throws {
+    @Test func eventSavesIndependentlyAndCanResumeAnOlderPartialSave() async throws {
         let container = try PlannerPersistence.makeContainer(inMemory: true)
         var rejectSave = false
         let tasks = TaskService(context: container.mainContext, saveContext: {
@@ -121,19 +121,19 @@ import Testing
 
         rejectSave = true
         await service.apply(taskService: tasks, calendar: calendar, folders: [], actionID: eventAction.id)
-        let failed = try #require(service.current?.visibleActions.first)
-        #expect(failed.status == .failed)
-        #expect(failed.createdEventID != nil)
-        #expect(!failed.isEditable)
+        var previousSave = try #require(service.current?.actions.first { $0.id == eventAction.id })
+        #expect(previousSave.status == .created)
+        #expect(previousSave.createdEventID != nil)
+        previousSave.status = .failed
+        service.archive.threads[0].actions[1] = previousSave
 
-        rejectSave = false
         await service.apply(taskService: tasks, calendar: calendar, folders: [], actionID: eventAction.id)
         #expect(fake.saves == 1)
         #expect(fake.values.first?.title == "Updated event")
         #expect(fake.values.first?.notes == "Updated notes")
         #expect(fake.values.first?.end == (try date(day, "14:45")))
         #expect(fake.values.first?.reminder == -25 * 60)
-        #expect(task.eventLinks?.count == 1)
+        #expect(task.eventLinks?.isEmpty == true)
         let reloaded = AssistantService(store: AssistantStore(url: directory.appending(path: "chat.json")))
         #expect(reloaded.current?.visibleActions.isEmpty == true)
         #expect(reloaded.current?.actions.count == 2)

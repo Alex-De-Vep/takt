@@ -18,7 +18,6 @@ struct WorkspaceView: View {
     let assistant: AssistantService
     let syncEngine: SyncEngine?
     @Binding var widgetAction: WidgetQuickAction?
-    @Query private var eventLinks: [TaskEventLink]
     @State private var calendarState = CalendarPanelState()
     @State private var pendingWidgetEvent = false
     @State private var editorStore = TaskEditorStore()
@@ -304,13 +303,6 @@ struct WorkspaceView: View {
                 service.flushEditorText()
                 _ = assistant.flushDrafts()
             }
-            .task(id: calendar.revision) {
-                for link in eventLinks {
-                    if let event = calendar.resolve(identifier: link.eventIdentifier, externalIdentifier: link.externalIdentifier) {
-                        service.refreshLink(link, event: event)
-                    }
-                }
-            }
     }
 
     /// Три системные колонки macOS: папки, список и открытая задача.
@@ -368,7 +360,7 @@ struct WorkspaceView: View {
             } else if let task = selectedTask {
                 TaskDetailView(task: task, service: service, now: now, focusTitle: task.id == state.createdTaskID,
                     folders: folders, move: { moveTask(task, to: $0) },
-                    toggleToday: { toggleToday(task) }, editorStore: editorStore, calendar: calendar, openEvent: openEvent,
+                    toggleToday: { toggleToday(task) }, editorStore: editorStore,
                     checklistFocusID: checklistFocusID, addChecklistItem: addChecklistItem)
             } else {
                 ContentUnavailableView(strings["Выберите задачу"], systemImage: "square.and.pencil", description: Text(strings["Откройте задачу из списка или создайте новую."]))
@@ -381,10 +373,8 @@ struct WorkspaceView: View {
             }
         } calendarContent: {
             ZStack {
-                CalendarPanel(state: calendarState, preferences: preferences, service: calendar, taskService: service,
-                          selectedTask: selectedTask, tasks: tasks, links: eventLinks,
-                          openTask: openLinkedTask,
-                          isVisible: preferences.calendarOpen)
+                CalendarPanel(state: calendarState, preferences: preferences, service: calendar,
+                              isVisible: preferences.calendarOpen)
                     .opacity(preferences.rightPanel == .calendar ? 1 : 0)
                     .allowsHitTesting(preferences.rightPanel == .calendar)
                     .accessibilityHidden(preferences.rightPanel != .calendar)
@@ -703,18 +693,6 @@ struct WorkspaceView: View {
         checklistFocusID = item.id
     }
 
-    private func openEvent(_ link: TaskEventLink) {
-        preferences.calendarOpen = true
-        calendarState.select(link.lastStart)
-        if let event = calendar.resolve(identifier: link.eventIdentifier, externalIdentifier: link.externalIdentifier) {
-            service.refreshLink(link, event: event)
-            calendarState.show(event)
-        } else {
-            calendarState.message = calendar.access == .full
-                ? "Событие больше недоступно. Возможно, оно удалено или перемещено."
-                : "Нет доступа к календарям."
-        }
-    }
 }
 
 private struct WorkspaceModeSwitch: View {

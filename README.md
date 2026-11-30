@@ -28,7 +28,7 @@ Takt brings tasks, rich notes, a focused daily list, and your calendar together 
 - **Deadlines:** choose a date and optionally a time, independently of calendar events. System notifications follow deadline edits and are canceled when a task is completed or deleted.
 - **Review reminder:** enable “Time to review your tasks” in Settings, choose a local time and optionally weekdays only. Off by default.
 - **Calendar sidebar:** a compact month and a day, three-day or weekly agenda, with vertical and horizontal layouts.
-- **Time for tasks:** create standalone events or schedule multiple time blocks for a task. Edit writable one-off events, drag them between days and undo a move.
+- **Calendar events:** create standalone events. Edit writable one-off events, drag them between days and undo a move.
 - **Search:** find tasks by title and description within the current section.
 - **Native macOS:** light and dark appearances, glass sidebars, keyboard shortcuts and Russian/English localization.
 
@@ -93,13 +93,13 @@ Open **Help → Takt Help** in the app or read the [complete guide](apps/macos/P
 
 Press **⌘N** to create a task. Enter its title, then press **Return** to move to the description. Star it for today, add subtasks with the checklist button, or open the calendar using the rightmost toolbar button.
 
-A new task belongs to the open folder. Today creates it in Inbox with a star; All Tasks creates it in Inbox. This Week and Month are permanent folders: date changes do not move tasks. The header counts only active search results. Moving a task preserves its contents, deadlines, notifications and calendar links.
+A new task belongs to the open folder. Today creates it in Inbox with a star; All Tasks creates it in Inbox. This Week and Month are permanent folders: date changes do not move tasks. The header counts only active search results. Moving a task preserves its contents, deadlines, and notifications.
 
-Switching folders clears the open task and collapses completed tasks. Select a task to open it. Creating a task or following a calendar or notification link opens the requested task directly. Deleting the open task clears selection without automatically opening a neighbor.
+Switching folders clears the open task and collapses completed tasks. Select a task to open it. Creating a task or opening a task from a notification opens the requested task directly. Deleting the open task clears selection without automatically opening a neighbor.
 
 Click the text or free space in a task row to open it. Star and completion buttons act independently. Titles, descriptions and subtasks remain editable, including in completed tasks.
 
-Calendar access is optional. Once connected, the app uses calendars already configured in macOS. **Schedule time for task** creates an event linked to the selected task.
+Calendar access is optional. Once connected, the app uses calendars already configured in macOS. Click **Event** in the calendar panel to create an event.
 
 Configure notifications in **⌘, → Notifications**. Timed deadlines notify at their due time; date-only deadlines use the selected hour (09:00 by default). macOS permission is requested after assigning a deadline or explicitly enabling notifications. **Test notification** schedules a message in 5 seconds. macOS delivers scheduled messages even when the app is closed.
 

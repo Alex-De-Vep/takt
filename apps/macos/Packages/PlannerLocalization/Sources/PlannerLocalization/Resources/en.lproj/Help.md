@@ -14,7 +14,7 @@
 - Click the circle in the task row or the **Completed** button, or press `⌘Enter` to toggle completion. Repeat the action to reopen the task.
 - Completed tasks are grouped under **Completed** at the bottom of the list. Click the header to expand or collapse the group.
 - To delete a task with confirmation, open it and click the Trash button in the window toolbar. Pressing `Delete` with focus in the task list deletes the selected task immediately.
-- Deleting a task removes its subtasks and links. Its linked events remain in the system calendar.
+- Deleting a task also deletes its subtasks.
 
 ## Text and subtasks
 
@@ -82,7 +82,7 @@
 
 - Open a task and click the clock button in the toolbar. Pick a date, or use **Today** or **Tomorrow**, then click **Save**.
 - Turn on **Include time** to add an hour and minute. **Remove deadline** clears the date and cancels its reminder.
-- A deadline is when the task is due. To reserve a block of time in your schedule, create a linked calendar event.
+- A deadline is stored on the task. Calendar events have their own dates and times.
 
 ## Notifications
 
@@ -106,12 +106,6 @@
 - Click an event in the agenda to open it. You can edit or delete one-off events in writable calendars. Recurring events and events in read-only calendars can be viewed.
 - To move a one-off event to a different day, choose **3 days** or **Week** and drag the event to the desired day. Click **Undo move** if needed.
 
-## Planning in the calendar
-
-- Open a task, choose a date in the calendar and click **For task**. Set a time and save the event. You can reserve more than one time block for a task.
-- Linked events appear under **Scheduled** in the task pane. Click an event there to open it, or click the linked-task icon in the agenda to return to the task.
-- Tasks and events are independent. Deleting an event keeps its task, and deleting a task keeps its events in the system calendar.
-
 ## Account and sync
 
 ### Signing in and copying tasks
@@ -124,7 +118,7 @@
 
 - Edits save on your Mac and are sent when you connect. The bottom of the sidebar shows when sync is running or up to date.
 - Click **Sync failed** to see the reason and pending changes. Click **Sync Now** to retry, or sign in again if prompted. You can also check the status in **Settings → Account**.
-- After you sign out, the open library remains on your Mac. Sync resumes when you sign in to the same account again. System calendars and links to calendar events are handled separately from task sync.
+- After you sign out, the open library remains on your Mac. Sync resumes when you sign in to the same account again. Your calendar provider handles sync for system calendars.
 
 ## AI chat
 

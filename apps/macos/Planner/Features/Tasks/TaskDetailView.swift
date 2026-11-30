@@ -12,13 +12,10 @@ struct TaskDetailView: View {
     let move: (TaskFilter) -> Void
     let toggleToday: () -> Void
     let editorStore: TaskEditorStore
-    let calendar: CalendarService
-    let openEvent: (TaskEventLink) -> Void
     let checklistFocusID: UUID?
     let addChecklistItem: (TaskChecklistItem?) -> Void
     @State private var titleFocused = false
     @State private var descriptionFocused = false
-    @State private var unavailableLinks: Set<UUID> = []
 
     var body: some View {
         let taskID = task.id
@@ -71,33 +68,10 @@ struct TaskDetailView: View {
                                 .id(task.id.uuidString + ".checklist")
                                 .transition(.opacity)
                         }
-                        if !(task.eventLinks ?? []).isEmpty {
-                            VStack(alignment: .leading, spacing: 10) {
-                                Text(strings["Запланировано"]).font(.headline)
-                                ForEach((task.eventLinks ?? []).sorted { $0.lastStart < $1.lastStart }) { link in
-                                    Button { openEvent(link) } label: {
-                                        HStack {
-                                            Image(systemName: "calendar")
-                                            VStack(alignment: .leading) {
-                                                Text(link.lastTitle).lineLimit(2)
-                                                Text(link.lastStart, format: .dateTime.day().month().hour().minute()).font(.caption).foregroundStyle(.secondary)
-                                                if unavailableLinks.contains(link.id) {
-                                                    Text(strings["Событие недоступно"]).font(.caption).foregroundStyle(.secondary)
-                                                }
-                                            }
-                                            Spacer()
-                                            Image(systemName: "chevron.right").font(.caption)
-                                        }
-                                    }.buttonStyle(.plain)
-                                }
-                            }.padding(.vertical, 12)
-                                .transition(.opacity)
-                        }
                         Spacer(minLength: 40)
                     }
                     .padding(.horizontal, 32)
                     .animation(PlannerMotion.animation(reduceMotion: reduceMotion), value: task.orderedChecklistItems.isEmpty)
-                    .animation(PlannerMotion.animation(reduceMotion: reduceMotion), value: (task.eventLinks ?? []).map(\.id))
                 }
                 .task(id: checklistFocusID) {
                     guard let checklistFocusID, task.orderedChecklistItems.contains(where: { $0.id == checklistFocusID }) else { return }
@@ -109,10 +83,5 @@ struct TaskDetailView: View {
         }
         .background(PlannerStyle.paper.ignoresSafeArea(.container, edges: .top))
         .task(id: task.id) { descriptionFocused = false; titleFocused = focusTitle }
-        .task(id: "\(task.id):\(calendar.revision):\((task.eventLinks ?? []).map(\.id))") {
-            unavailableLinks = Set((task.eventLinks ?? []).filter {
-                calendar.resolve(identifier: $0.eventIdentifier, externalIdentifier: $0.externalIdentifier) == nil
-            }.map(\.id))
-        }
     }
 }

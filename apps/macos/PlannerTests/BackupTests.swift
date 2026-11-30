@@ -52,8 +52,10 @@ struct BackupTests {
         #expect(service.markToday(task))
         let date = Date(timeIntervalSince1970: 1_800_000_000)
         #expect(service.setDeadline(task, to: TaskDeadline(date: date, includesTime: true, timeZoneID: "Europe/Moscow")))
-        #expect(service.link(CalendarEvent(identifier: "event", externalIdentifier: "external",
-            calendarID: "test", title: "Встреча", start: date, end: date.addingTimeInterval(1800)), to: task))
+        let event = CalendarEvent(identifier: "event", externalIdentifier: "external",
+            calendarID: "test", title: "Встреча", start: date, end: date.addingTimeInterval(1800))
+        source.mainContext.insert(TaskEventLink(task: task, event: event))
+        try source.mainContext.save()
 
         let assistant = AssistantService(store: AssistantStore(url: directory.appending(path: "source/chat.json")))
         assistant.setDraft("Неотправленное сообщение")

@@ -5,8 +5,6 @@ struct EventPresentation: Identifiable {
     let id = UUID()
     var event: CalendarEvent?
     var day: Date
-    var taskID: UUID?
-    var title = ""
 }
 
 /// Дата принадлежит окну и сохраняется при закрытии панели; при запуске всегда выбран сегодняшний день.
@@ -18,7 +16,6 @@ final class CalendarPanelState {
     var presentation: EventPresentation?
     var message: String?
     var lastMove: CalendarEventMove?
-    var pendingLinkUpdate: (ids: [UUID], event: CalendarEvent)?
 
     init(date: Date = .now) { selectedDate = date; month = date; agendaAnchor = date }
     func select(_ date: Date) { selectedDate = date; month = date; agendaAnchor = date }
@@ -41,11 +38,6 @@ struct CalendarPanel: View {
     @Bindable var state: CalendarPanelState
     @Bindable var preferences: AppPreferences
     let service: CalendarService
-    let taskService: TaskService
-    let selectedTask: PlannerTask?
-    let tasks: [PlannerTask]
-    let links: [TaskEventLink]
-    let openTask: (PlannerTask) -> Void
     let isVisible: Bool
     @State private var events: [CalendarEvent] = []
     @State private var loading = false
@@ -76,13 +68,7 @@ struct CalendarPanel: View {
         .task(id: queryKey) { await reload() }
         .onChange(of: preferences.calendarAgendaMode) { state.agendaAnchor = state.selectedDate }
         .sheet(item: $state.presentation) { request in
-            CalendarEventSheet(request: request, calendar: service, preferences: preferences,
-                link: request.taskID.map { id in
-                    { event in
-                        guard let task = tasks.first(where: { $0.id == id }), !task.isDeleted else { return false }
-                        return taskService.link(event, to: task)
-                    }
-                })
+            CalendarEventSheet(request: request, calendar: service, preferences: preferences)
         }
         .alert(strings["Календарь"], isPresented: Binding(get: { state.message != nil }, set: { if !$0 { state.message = nil } })) {
             Button(strings["Понятно"], role: .cancel) { state.message = nil }
@@ -186,19 +172,14 @@ struct CalendarPanel: View {
         } else {
             CalendarAgendaView(days: agendaDays, events: events, selectedDate: $state.selectedDate,
                 layout: preferences.calendarAgendaLayout,
-                calendars: service.calendars, links: links, canMove: state.pendingLinkUpdate == nil,
+                calendars: service.calendars,
                 openEvent: { event, day in state.presentation = EventPresentation(event: event, day: day) },
-                openTask: openTask, moveEvent: moveEvent)
+                moveEvent: moveEvent)
         }
     }
 
     @ViewBuilder private var moveFeedback: some View {
-        if state.pendingLinkUpdate != nil {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(strings["Дата события сохранена, но связь с задачей не обновлена."]).font(.caption)
-                Button(strings["Повторить сохранение связи"]) { retryLinkUpdate() }
-            }.padding(.horizontal, 16).padding(.top, 8)
-        } else if let move = state.lastMove {
+        if let move = state.lastMove {
             HStack {
                 Text(strings["Событие перенесено"]).font(.caption).foregroundStyle(.secondary)
                 Spacer()
@@ -209,34 +190,17 @@ struct CalendarPanel: View {
     }
 
     private func moveEvent(_ request: CalendarMoveRequest, to day: Date) {
-        guard state.pendingLinkUpdate == nil else { return }
         do {
             guard let move = try service.move(request, to: day) else { return }
             state.lastMove = move
-            updateLinks(from: move.before, to: move.after)
         } catch { state.message = error.localizedDescription; service.refresh() }
     }
 
     private func undoMove(_ move: CalendarEventMove) {
         do {
-            let saved = try service.undoMove(move)
+            _ = try service.undoMove(move)
             state.lastMove = nil
-            updateLinks(from: move.after, to: saved)
         } catch { state.message = error.localizedDescription; service.refresh() }
-    }
-
-    private func updateLinks(from original: CalendarEvent, to saved: CalendarEvent) {
-        let affected = links.filter { $0.eventIdentifier == original.identifier }
-        if !taskService.refreshEventLinks(affected, event: saved) {
-            state.pendingLinkUpdate = (affected.map(\.id), saved)
-        }
-    }
-
-    private func retryLinkUpdate() {
-        guard let update = state.pendingLinkUpdate else { return }
-        if taskService.refreshEventLinks(links.filter { update.ids.contains($0.id) }, event: update.event) {
-            state.pendingLinkUpdate = nil
-        }
     }
 
     private var creationActions: some View {
@@ -244,23 +208,12 @@ struct CalendarPanel: View {
             if service.creationCalendar(preferred: preferences.creationCalendarID) == nil {
                 Text(strings["Нет календаря для записи. Выберите другой календарь."]).font(.caption).foregroundStyle(.secondary)
             }
-            // Компактные подписи помещаются рядом; системный стиль сам добавляет отступы кнопок.
-            HStack(spacing: 10) {
-                Button { state.presentation = EventPresentation(day: state.selectedDate) } label: {
-                    Label(strings["Событие"], systemImage: "plus")
-                        .frame(maxWidth: .infinity, minHeight: 20)
-                }.buttonStyle(.borderedProminent).tint(PlannerStyle.calendarControlTint)
-                if let selectedTask {
-                    Button {
-                        state.presentation = EventPresentation(day: state.selectedDate, taskID: selectedTask.id, title: selectedTask.displayTitle(using: strings))
-                    } label: {
-                        Label(strings["Для задачи"], systemImage: "clock")
-                            .frame(maxWidth: .infinity, minHeight: 20)
-                    }.buttonStyle(.bordered)
-                        .help(strings["Выделить время для задачи"])
-                        .accessibilityLabel(strings["Выделить время для задачи"])
-                }
+            Button { state.presentation = EventPresentation(day: state.selectedDate) } label: {
+                Label(strings["Событие"], systemImage: "plus")
+                    .frame(maxWidth: .infinity, minHeight: 20)
             }
+            .buttonStyle(.borderedProminent)
+            .tint(PlannerStyle.calendarControlTint)
             .font(.system(size: 13, weight: .medium))
             .controlSize(.regular)
         }.disabled(service.creationCalendar(preferred: preferences.creationCalendarID) == nil)

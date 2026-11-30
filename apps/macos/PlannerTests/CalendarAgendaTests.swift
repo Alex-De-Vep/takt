@@ -1,5 +1,4 @@
 import Foundation
-import SwiftData
 import Testing
 @testable import Planner
 
@@ -143,25 +142,15 @@ struct CalendarAgendaTests {
         #expect(store.saves == 3)
     }
 
-    @Test func linkRetryAfterChangedIdentifierDoesNotMoveEventTwice() throws {
-        let container = try PlannerPersistence.makeContainer(inMemory: true)
-        var fail = false
-        let taskService = TaskService(context: container.mainContext, saveContext: { context in
-            if fail { throw CalendarFailure(message: "Ошибка связи") }
-            try context.save()
-        })
-        let task = try #require(taskService.createTask(in: .inbox, folders: []))
+    @Test func undoUsesTheEventIdentifierReturnedByAMove() throws {
         let store = FakeCalendarStore(), original = event(), service = CalendarService(store: store)
-        store.values = [original]; store.replacementIdentifier = "moved-meeting"
-        #expect(taskService.link(original, to: task))
-        let links = try container.mainContext.fetch(FetchDescriptor<TaskEventLink>())
+        store.values = [original]
+        store.replacementIdentifier = "moved-meeting"
         let move = try #require(try service.move(CalendarMoveRequest(event: original, sourceDay: original.start), to: date(28)))
-        fail = true
-        #expect(!taskService.refreshEventLinks(links, event: move.after))
-        #expect(links[0].eventIdentifier == original.identifier)
-        fail = false
-        #expect(taskService.refreshEventLinks(links, event: move.after))
-        #expect(links[0].eventIdentifier == "moved-meeting" && links[0].lastStart == date(28))
-        #expect(links[0].task?.id == task.id && store.saves == 1 && store.values.count == 1)
+        #expect(move.after.identifier == "moved-meeting")
+        store.replacementIdentifier = nil
+        let restored = try service.undoMove(move)
+        #expect(restored.start == original.start && restored.end == original.end)
+        #expect(store.saves == 2 && store.values == [restored])
     }
 }

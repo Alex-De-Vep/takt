@@ -7,24 +7,22 @@ struct CalendarEventSheet: View {
     let request: EventPresentation
     let calendar: CalendarService
     let preferences: AppPreferences
-    let link: ((CalendarEvent) -> Bool)?
     @State private var draft: EventDraft
     @State private var current: CalendarEvent?
     @State private var editing: Bool
     @State private var error: String?
     @State private var unavailable = false
     @State private var deleting = false
-    @State private var session = EventSaveSession()
     @FocusState private var focusedField: TextInput?
 
     private enum TextInput: Hashable { case title, notes }
 
-    init(request: EventPresentation, calendar: CalendarService, preferences: AppPreferences, link: ((CalendarEvent) -> Bool)?) {
-        self.request = request; self.calendar = calendar; self.preferences = preferences; self.link = link
+    init(request: EventPresentation, calendar: CalendarService, preferences: AppPreferences) {
+        self.request = request; self.calendar = calendar; self.preferences = preferences
         _current = State(initialValue: request.event)
         _editing = State(initialValue: request.event == nil)
         _draft = State(initialValue: request.event.map { EventDraft(event: $0) }
-            ?? EventDraft(day: request.day, calendarID: calendar.creationCalendar(preferred: preferences.creationCalendarID) ?? "", title: request.title))
+            ?? EventDraft(day: request.day, calendarID: calendar.creationCalendar(preferred: preferences.creationCalendarID) ?? ""))
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -33,28 +31,27 @@ struct CalendarEventSheet: View {
             if let error { Text(strings[error]).foregroundStyle(.red).font(.callout).textSelection(.enabled) }
             HStack {
                 // У существующего события удаление доступно и прямо из редактора.
-                if let current, current.readOnlyReason == nil, !unavailable, session.savedEvent == nil {
+                if let current, current.readOnlyReason == nil, !unavailable {
                     Button(strings["Удалить"], role: .destructive) { deleting = true }
                 }
                 Spacer()
-                Button(strings[session.savedEvent != nil ? "Оставить без связи" : "Отмена"]) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(strings["Отмена"]) { dismiss() }.keyboardShortcut(.cancelAction)
                 if editing {
-                    Button(strings[session.savedEvent == nil ? "Сохранить" : "Повторить сохранение связи"]) { save() }
+                    Button(strings["Сохранить"]) { save() }
                         .keyboardShortcut(.defaultAction).tint(PlannerStyle.calendarControlTint)
-                        .disabled(unavailable || calendar.access != .full || (session.savedEvent == nil && calendar.creationCalendar(preferred: draft.calendarID) == nil))
+                        .disabled(unavailable || calendar.access != .full || calendar.creationCalendar(preferred: draft.calendarID) == nil)
                 } else if current?.readOnlyReason == nil, !unavailable {
                     Button(strings["Редактировать"]) { beginEditing() }.keyboardShortcut(.defaultAction).tint(PlannerStyle.calendarControlTint)
                 }
             }
         }.padding(24).frame(width: 480)
-            .interactiveDismissDisabled(session.savedEvent != nil)
             .alert(strings["Удалить событие?"], isPresented: $deleting) {
                 Button(strings["Удалить"], role: .destructive) {
                     guard let current else { return }
                     do { try calendar.delete(current); dismiss() } catch { self.error = error.localizedDescription }
                 }
                 Button(strings["Отмена"], role: .cancel) {}
-            } message: { Text(strings["Событие будет удалено из системного календаря. Задача сохранится."]) }
+            } message: { Text(strings["Событие будет удалено из системного календаря."]) }
             // Сразу открываем редактор после проверки актуальных прав. Для повторов и
             // календарей только для чтения остаются сведения с объяснением ограничения.
             .onAppear { beginEditing() }
@@ -78,7 +75,7 @@ struct CalendarEventSheet: View {
             CalendarAlarmsEditor(alarms: $draft.alarms, eventStart: draft.start)
                 .frame(width: 280, alignment: .leading)
             textInput(strings["Заметки к событию"], text: $draft.notes, field: .notes)
-        }.disabled(session.savedEvent != nil)
+        }
     }
 
     private func textInput(_ label: String, text: Binding<String>, field: TextInput) -> some View {
@@ -139,7 +136,7 @@ struct CalendarEventSheet: View {
     }
     private func save() {
         do {
-            _ = try session.save(draft: draft, original: current, calendar: calendar, link: link)
+            _ = try calendar.save(draft, original: current)
             dismiss()
         } catch { self.error = error.localizedDescription }
     }
