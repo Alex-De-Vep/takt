@@ -55,7 +55,8 @@ struct CalendarAndEditorTests {
                     #expect(task.updatedAt == date(24))
                     let service = TaskService(context: container.mainContext)
                     #expect(service.updateDescription(task, text: "Описание после миграции"))
-                    #expect(service.link(event(), to: task))
+                    container.mainContext.insert(TaskEventLink(task: task, event: event()))
+                    try container.mainContext.save()
                 } else { #expect(task.eventLinks?.count == 1) }
             }
         }
@@ -299,33 +300,28 @@ struct CalendarAndEditorTests {
         #expect(try service.load(range, visibleIDs: []).isEmpty)
     }
 
-    @Test func partialLinkFailureNeverCreatesDuplicateEvent() throws {
-        let store = FakeCalendarStore(), session = EventSaveSession()
-        let service = CalendarService(store: store)
-        let draft = EventDraft(day: date(25), calendarID: "work", title: "Встреча")
-        #expect(throws: CalendarFailure.self) { try session.save(draft: draft, original: nil, calendar: service, link: { _ in false }) }
-        let result = try session.save(draft: draft, original: nil, calendar: service, link: { _ in true })
-        #expect(store.saves == 1 && store.values.count == 1 && result == session.savedEvent)
-    }
-
-    @Test func standaloneAndSeveralLinkedEventsRemainIndependent() throws {
+    @Test func taskDeadlinesAndEventsRemainIndependent() throws {
         let container = try PlannerPersistence.makeContainer(inMemory: true)
         let tasks = TaskService(context: container.mainContext)
-        let store = FakeCalendarStore(), service = CalendarService(store: store)
-        _ = try service.save(EventDraft(day: date(25), calendarID: "work", title: "Самостоятельное"), original: nil)
+        let store = FakeCalendarStore(), calendar = CalendarService(store: store)
+        let draft = EventDraft(day: date(25), calendarID: "work", title: "Встреча")
+        let event = try calendar.save(draft, original: nil)
         #expect(try container.mainContext.fetchCount(FetchDescriptor<PlannerTask>()) == 0)
+
         let task = try #require(tasks.createTask(in: .inbox, folders: []))
-        for _ in 0..<2 {
-            _ = try EventSaveSession().save(draft: EventDraft(day: date(25), calendarID: "work", title: "Время задачи"), original: nil, calendar: service, link: { tasks.link($0, to: task) })
-        }
-        #expect(task.eventLinks?.count == 2)
-        tasks.toggleCompleted(task); tasks.toggleToday(task)
-        #expect(store.saves == 3)
-        try service.delete(store.values[1])
-        #expect(try container.mainContext.fetchCount(FetchDescriptor<PlannerTask>()) == 1)
-        #expect(tasks.delete(task))
+        let deadline = TaskDeadline(date: date(27), includesTime: true)
+        #expect(tasks.setDeadline(task, to: deadline))
+        #expect(store.saves == 1)
         #expect(try container.mainContext.fetchCount(FetchDescriptor<TaskEventLink>()) == 0)
-        #expect(store.values.count == 2)
+        try calendar.delete(event)
+        #expect(task.deadline == deadline)
+
+        let existing = try calendar.save(draft, original: nil)
+        container.mainContext.insert(TaskEventLink(task: task, event: existing))
+        try container.mainContext.save()
+        #expect(tasks.delete(task))
+        #expect(store.values == [existing])
+        #expect(try container.mainContext.fetchCount(FetchDescriptor<TaskEventLink>()) == 0)
     }
 
     @Test func panelLayoutAndLinkedNavigationDoNotDisturbSelection() {

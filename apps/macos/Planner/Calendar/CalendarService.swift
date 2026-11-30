@@ -212,16 +212,3 @@ final class EventKitAdapter: CalendarStore {
     }
     func delete(_ original: CalendarEvent) throws { try store.remove(editable(original), span: .thisEvent, commit: true) }
 }
-
-/// После успешного EventKit-сохранения повторная попытка выполняет только локальную часть операции.
-@MainActor @Observable
-final class EventSaveSession {
-    private(set) var savedEvent: CalendarEvent?
-    func save(draft: EventDraft, original: CalendarEvent?, calendar: CalendarService, link: ((CalendarEvent) -> Bool)?) throws -> CalendarEvent {
-        let event: CalendarEvent
-        if let savedEvent { event = savedEvent }
-        else { event = try calendar.save(draft, original: original); savedEvent = event }
-        if let link, !link(event) { throw CalendarFailure(message: "Событие сохранено, но связь с задачей — нет. Повторите сохранение связи: новое событие не будет создано.") }
-        return event
-    }
-}

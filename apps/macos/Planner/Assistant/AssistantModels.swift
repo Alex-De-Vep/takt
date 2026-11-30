@@ -54,7 +54,7 @@ struct AssistantProposal: Codable, Sendable {
     var today: Bool?
     var calendarID: String?
     var reminderMinutes: Int?
-    // UUID выбранной задачи или key новой задачи из того же предложения.
+    // Поле из сохранённых предложений прежних версий.
     var linkTo: String?
 }
 struct AssistantResponse: Codable, Sendable {
@@ -76,7 +76,7 @@ struct AssistantAction: Codable, Identifiable {
     var createdTaskID: UUID?
     var createdEventID: String?
     var createdEventExternalID: String?
-    var linked = false
+    var linked = false // Совместимость с архивом чатов прежних версий.
     var calendarMove: AssistantCalendarMove? = nil
 
     var isEditable: Bool {

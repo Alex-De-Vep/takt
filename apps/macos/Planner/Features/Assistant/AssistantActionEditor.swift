@@ -6,7 +6,6 @@ struct AssistantActionEditor: View {
     @State private var action: AssistantAction
     let folders: [AssistantFolder]
     let calendars: [AssistantCalendar]
-    let actions: [AssistantAction]
     let save: (AssistantAction) -> String?
     let cancel: () -> Void
     @State private var hasDate: Bool
@@ -18,12 +17,11 @@ struct AssistantActionEditor: View {
     @State private var reminderMinutes: String
     @State private var error: String?
 
-    init(action: AssistantAction, folders: [AssistantFolder], calendars: [AssistantCalendar], actions: [AssistantAction],
+    init(action: AssistantAction, folders: [AssistantFolder], calendars: [AssistantCalendar],
          save: @escaping (AssistantAction) -> String?, cancel: @escaping () -> Void) {
         self._action = State(initialValue: action)
         self.folders = folders
         self.calendars = calendars
-        self.actions = actions
         self.save = save
         self.cancel = cancel
 
@@ -120,11 +118,6 @@ struct AssistantActionEditor: View {
             Toggle(strings["Напоминание"], isOn: $hasReminder)
             if hasReminder {
                 TextField(strings["Напомнить за (мин)"], text: $reminderMinutes)
-            }
-            Picker(strings["Связанная задача"], selection: Binding(get: { action.proposal.linkTo ?? "" }, set: { action.proposal.linkTo = $0.isEmpty ? nil : $0 })) {
-                Text(strings["Без связи"]).tag("")
-                if let id = action.context.taskID { Text(action.context.taskTitle ?? strings["Задача"]).tag(id) }
-                ForEach(actions.filter { $0.proposal.kind == .task }) { Text($0.proposal.title).tag($0.proposal.key) }
             }
         }
     }

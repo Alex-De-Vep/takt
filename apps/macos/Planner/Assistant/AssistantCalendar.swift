@@ -17,7 +17,6 @@ struct AssistantCalendarRequest: Codable, Sendable {
     var notes: String?
     var reminderMinutes: Int?
     var noReminder: Bool?
-    var linkCurrentTask: Bool?
     var continueCurrent: Bool?
 }
 
@@ -228,19 +227,8 @@ extension AssistantService {
         var actionContext = context
         if let savedContext { actionContext.timeZoneID = savedContext.timeZoneID }
         var p = previous?.proposal ?? AssistantProposal(key: UUID().uuidString, kind: .event, title: "")
-        if request.linkCurrentTask == true {
-            guard let id = context.taskID else {
-                message.text = "Выберите задачу и включите «Использовать задачу»."
-                return
-            }
-            p.linkTo = id
-        } else if request.linkCurrentTask == false { p.linkTo = nil }
-        if request.linkCurrentTask != true, p.linkTo == savedContext?.taskID, p.linkTo != nil {
-            actionContext.taskID = savedContext?.taskID
-            actionContext.taskTitle = savedContext?.taskTitle
-        }
-        p.title = request.title?.trimmingCharacters(in: .whitespacesAndNewlines)
-            ?? previous?.proposal.title ?? (p.linkTo == nil ? "" : actionContext.taskTitle ?? "")
+        p.linkTo = nil
+        p.title = request.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? previous?.proposal.title ?? ""
         if p.title.isEmpty {
             message.questions = [.init(text: "Как назвать событие?", options: [])]
             return

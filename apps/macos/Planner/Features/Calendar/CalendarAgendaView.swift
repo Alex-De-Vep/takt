@@ -18,10 +18,7 @@ struct CalendarAgendaView: View {
     @Binding var selectedDate: Date
     let layout: CalendarAgendaLayout
     let calendars: [CalendarInfo]
-    let links: [TaskEventLink]
-    let canMove: Bool
     let openEvent: (CalendarEvent, Date) -> Void
-    let openTask: (PlannerTask) -> Void
     let moveEvent: (CalendarMoveRequest, Date) -> Void
     @State private var autoscroll = CalendarAgendaAutoscroll()
 
@@ -68,8 +65,8 @@ struct CalendarAgendaView: View {
         CalendarAgendaDay(day: day, events: events.filter { CalendarDates.occurs($0, on: day) },
             selected: Calendar.current.isDate(day, inSameDayAs: selectedDate), showsHeading: days.count > 1,
             horizontal: horizontal, minimumHeight: minimumHeight,
-            calendars: calendars, links: links, canMove: canMove, autoscroll: autoscroll,
-            select: { selectedDate = day }, openEvent: openEvent, openTask: openTask, moveEvent: moveEvent)
+            calendars: calendars, autoscroll: autoscroll,
+            select: { selectedDate = day }, openEvent: openEvent, moveEvent: moveEvent)
             .id(day)
     }
 }
@@ -84,12 +81,9 @@ private struct CalendarAgendaDay: View {
     let horizontal: Bool
     let minimumHeight: CGFloat
     let calendars: [CalendarInfo]
-    let links: [TaskEventLink]
-    let canMove: Bool
     let autoscroll: CalendarAgendaAutoscroll
     let select: () -> Void
     let openEvent: (CalendarEvent, Date) -> Void
-    let openTask: (PlannerTask) -> Void
     let moveEvent: (CalendarMoveRequest, Date) -> Void
     @State private var targeted = false
 
@@ -127,7 +121,7 @@ private struct CalendarAgendaDay: View {
         .background(targeted ? PlannerStyle.calendarAccent.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 8))
         .overlay { if targeted { RoundedRectangle(cornerRadius: 8).strokeBorder(PlannerStyle.calendarAccent, lineWidth: 1) } }
         .contentShape(Rectangle())
-        .onDrop(of: [.plannerCalendarEvent], delegate: CalendarEventDropDelegate(day: day, enabled: canMove,
+        .onDrop(of: [.plannerCalendarEvent], delegate: CalendarEventDropDelegate(day: day,
             targeted: $targeted, autoscroll: autoscroll, move: moveEvent))
         .overlay(alignment: .bottom) { if showsHeading && !horizontal { Divider() } }
         .overlay(alignment: .trailing) {
@@ -139,7 +133,9 @@ private struct CalendarAgendaDay: View {
     }
 
     @ViewBuilder private func eventRow(_ event: CalendarEvent) -> some View {
-        if canMove && event.readOnlyReason == nil {
+        if let reason = event.readOnlyReason {
+            rowContent(event).help(strings[reason])
+        } else {
             rowContent(event)
                 .onDrag {
                     let provider = NSItemProvider()
@@ -155,8 +151,6 @@ private struct CalendarAgendaDay: View {
                     Button(strings["Перенести на дату…"]) { openEvent(event, day) }
                 }
                 .help(strings["Перетащите событие на другой день"])
-        } else {
-            rowContent(event).help(strings[event.readOnlyReason ?? "Повторите сохранение связи перед следующим переносом."])
         }
     }
 
@@ -164,12 +158,6 @@ private struct CalendarAgendaDay: View {
         HStack(alignment: .top, spacing: 9) {
             RoundedRectangle(cornerRadius: 2).fill(calendarColor(event.calendarID)).frame(width: 3, height: 34)
             eventContent(event)
-            if let task = links.first(where: { $0.eventIdentifier == event.identifier })?.task {
-                Button { openTask(task) } label: { Image(systemName: "checklist") }
-                    .buttonStyle(.plain).foregroundStyle(PlannerStyle.calendarAccent)
-                    .help(strings["Открыть связанную задачу"])
-                    .accessibilityLabel(strings["Открыть связанную задачу"])
-            }
         }.padding(.vertical, 10).contentShape(Rectangle())
             .accessibilityElement(children: .contain)
     }
@@ -206,18 +194,17 @@ private struct CalendarAgendaDay: View {
 
 private struct CalendarEventDropDelegate: DropDelegate {
     let day: Date
-    let enabled: Bool
     @Binding var targeted: Bool
     let autoscroll: CalendarAgendaAutoscroll
     let move: (CalendarMoveRequest, Date) -> Void
 
-    func validateDrop(info: DropInfo) -> Bool { enabled && info.hasItemsConforming(to: [.plannerCalendarEvent]) }
+    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.plannerCalendarEvent]) }
     func dropEntered(info: DropInfo) { targeted = true; autoscroll.start() }
     func dropExited(info: DropInfo) { targeted = false; autoscroll.stop() }
-    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: enabled ? .move : .forbidden) }
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
     func performDrop(info: DropInfo) -> Bool {
         targeted = false; autoscroll.stop()
-        guard enabled, let provider = info.itemProviders(for: [.plannerCalendarEvent]).first else { return false }
+        guard let provider = info.itemProviders(for: [.plannerCalendarEvent]).first else { return false }
         provider.loadDataRepresentation(forTypeIdentifier: UTType.plannerCalendarEvent.identifier) { data, _ in
             guard let data, let payload = try? JSONDecoder().decode(CalendarEventDrag.self, from: data) else { return }
             Task { @MainActor in move(payload.request, day) }

@@ -28,7 +28,7 @@ Takt réunit vos tâches, vos priorités du jour et votre calendrier sur macOS e
 - **Échéances.** Choisissez une date et, si besoin, une heure indépendamment des événements du calendrier. Les notifications suivent les modifications de l’échéance et sont annulées quand la tâche est terminée ou supprimée.
 - **Rappel de planification.** Activez « Time to review your tasks » dans les réglages, choisissez une heure et limitez le rappel aux jours ouvrés si besoin. Il est désactivé par défaut.
 - **Calendrier latéral.** Une vue mensuelle compacte accompagne un agenda sur un jour, trois jours ou une semaine. L’agenda peut s’afficher verticalement ou horizontalement.
-- **Temps réservé aux tâches.** Créez un événement indépendant ou réservez plusieurs créneaux pour une tâche. Modifiez les événements ponctuels accessibles en écriture, déplacez-les et annulez un déplacement.
+- **Événements du calendrier.** Créez des événements. Modifiez les événements ponctuels accessibles en écriture, déplacez-les et annulez un déplacement.
 - **Recherche.** Retrouvez les titres et les descriptions des tâches dans la section ouverte.
 - **Interface macOS native.** Thèmes clair et sombre, panneaux translucides, raccourcis clavier et interface en anglais et en russe.
 
@@ -74,13 +74,13 @@ Ouvrez **Help → Takt Help** dans l’application ou lisez le [guide complet en
 
 Appuyez sur **⌘N** pour créer une tâche. Saisissez son titre et appuyez sur **Retour** pour passer à la description. Ajoutez une étoile à la tâche, créez des sous-tâches avec le bouton de liste à cocher ou ouvrez le calendrier depuis le bouton à droite de la barre d’outils.
 
-Une nouvelle tâche est créée dans le dossier ouvert. Depuis « Today », elle est ajoutée à « Inbox » avec une étoile. Depuis « All Tasks », elle est aussi ajoutée à « Inbox ». Les dossiers de la semaine et du mois sont permanents. Un changement de date ne déplace pas les tâches. Le compteur affiche les résultats actifs de la recherche. Le déplacement d’une tâche conserve son contenu, son échéance, ses notifications et ses liens avec le calendrier.
+Une nouvelle tâche est créée dans le dossier ouvert. Depuis « Today », elle est ajoutée à « Inbox » avec une étoile. Depuis « All Tasks », elle est aussi ajoutée à « Inbox ». Les dossiers de la semaine et du mois sont permanents. Un changement de date ne déplace pas les tâches. Le compteur affiche les résultats actifs de la recherche. Le déplacement d’une tâche conserve son contenu, son échéance et ses notifications.
 
-Changer de dossier ferme la tâche sélectionnée et replie les tâches terminées. Sélectionnez une tâche pour l’ouvrir. Une nouvelle tâche ou une tâche ouverte depuis un lien du calendrier ou une notification s’affiche directement. La suppression de la tâche ouverte efface la sélection.
+Changer de dossier ferme la tâche sélectionnée et replie les tâches terminées. Sélectionnez une tâche pour l’ouvrir. Une nouvelle tâche ou une tâche ouverte depuis une notification s’affiche directement. La suppression de la tâche ouverte efface la sélection.
 
 Cliquez sur le texte ou sur la zone libre d’une ligne pour ouvrir la tâche. L’étoile et le bouton de validation agissent indépendamment. Le titre, la description et les sous-tâches restent modifiables après la validation.
 
-L’accès au calendrier est facultatif. Une fois autorisé, l’application utilise les calendriers configurés dans macOS. **Schedule time for task** crée un événement lié à la tâche sélectionnée.
+L’accès au calendrier est facultatif. Une fois autorisé, l’application utilise les calendriers configurés dans macOS. Cliquez sur **Event** dans le panneau du calendrier pour créer un événement.
 
 Configurez les rappels dans **⌘, → Notifications**. Pour une échéance avec une heure, la notification est prévue à cette heure. Pour une échéance sans heure, elle utilise l’heure choisie dans les réglages, 09:00 par défaut. macOS demande l’autorisation à la première échéance ou à l’activation explicite des notifications. **Test notification** programme un message dans cinq secondes. macOS peut envoyer les notifications prévues lorsque l’application est fermée.
 
@@ -103,7 +103,6 @@ Vos tâches restent accessibles sur votre appareil. Si vous activez la synchroni
 - La synchronisation en ligne nécessite un compte. Sur Mac, le stockage local fonctionne sans compte.
 - Les descriptions sont en texte brut. Le gras et l’italique ne sont pas pris en charge.
 - Les événements récurrents, les exceptions et les calendriers en lecture seule sont consultables.
-- La suppression d’une tâche conserve les événements qui lui sont liés. La planification dans le calendrier et la validation de la tâche sont indépendantes.
 - L’application transmet les échéances futures à macOS. Si la file d’attente est limitée, les échéances les plus proches et les rappels récurrents sont prioritaires. La file se remplit au lancement, à la réactivation de l’application et à la modification d’une tâche. Les autorisations de macOS et le mode Concentration contrôlent l’affichage des bannières.
 - L’application évolue. Sauvegardez votre système avant de l’utiliser pour des données importantes.
 

@@ -36,7 +36,8 @@ import PlannerLocalization
         container.mainContext.insert(item)
         let event = CalendarEvent(identifier: "event", externalIdentifier: "external", calendarID: "work",
                                   title: "Время задачи", start: now, end: now.addingTimeInterval(3600))
-        #expect(service.link(event, to: task))
+        container.mainContext.insert(TaskEventLink(task: task, event: event))
+        try container.mainContext.save()
         #expect(service.setDeadline(task, to: TaskDeadline(date: now.addingTimeInterval(3600), includesTime: true)))
         #expect(service.markToday(task, now: now))
         service.toggleCompleted(task, now: now)

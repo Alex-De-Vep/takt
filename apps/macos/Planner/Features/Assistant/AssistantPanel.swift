@@ -70,7 +70,7 @@ struct AssistantPanel: View {
         .tint(PlannerStyle.assistantAccent)
         .sheet(item: $editing) { action in
             AssistantActionEditor(action: action, folders: folderOptions, calendars: calendarOptions,
-                actions: service.current?.actions ?? [], save: {
+                save: {
                     if service.updateAction($0) { editing = nil; return nil }
                     return service.error ?? "Не удалось сохранить"
                 }, cancel: { editing = nil })
@@ -661,9 +661,6 @@ struct AssistantPanel: View {
             }
             if let description = action.proposal.description, !description.isEmpty { Text(description).textSelection(.enabled) }
             ForEach(Array((action.proposal.checklist ?? []).enumerated()), id: \.offset) { _, title in Label(title, systemImage: "circle") }
-            if let link = action.proposal.linkTo {
-                Label(action.context.taskID == link ? (action.context.taskTitle ?? strings["Задача"]) : (service.current?.actions.first { $0.proposal.key == link }?.proposal.title ?? strings["Связанная задача"]), systemImage: "link")
-            }
             if action.status == .needsReview {
                 Text(strings["Проверьте календарь: результат предыдущего сохранения неизвестен. Автоматическое повторение отключено."]).foregroundStyle(.orange)
             } else {

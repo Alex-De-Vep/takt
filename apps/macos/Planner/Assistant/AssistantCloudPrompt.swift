@@ -211,7 +211,7 @@ struct AssistantCloudRequest {
     For agenda specify fromDate and optionally throughDate (inclusive). Use the local date supplied in the context.
     For create specify title, date and time, or set allDay if explicitly requested. Leave missing details null;
     the app will ask. Duration is optional. Use reminderMinutes only for an explicit offset and noReminder for
-    explicit removal. Use calendarName only when requested. Set linkCurrentTask when scheduling time for the open task.
+    explicit removal. Use calendarName only when requested. Calendar events are standalone.
     For move use title to identify the existing event and optional fromDate/throughDate to narrow its original dates.
     Use date and/or time for the destination. Put the original date in fromDate even if the destination is another day.
     Only use the requested destination fields. The app preserves duration and alerts, and asks the user about ambiguous matches.
@@ -250,13 +250,13 @@ struct AssistantCloudRequest {
         "description":{"type":["string","null"]},"checklist":{"type":["array","null"],"items":{"type":"string"}},
         "date":{"type":["string","null"]},"time":{"type":["string","null"]},"today":{"type":["boolean","null"]}}}},
       "calendarRequest":{"type":["object","null"],"additionalProperties":false,
-        "required":["operation","title","fromDate","throughDate","date","time","endDate","endTime","durationMinutes","allDay","calendarName","notes","reminderMinutes","noReminder","linkCurrentTask","continueCurrent"],"properties":{
+        "required":["operation","title","fromDate","throughDate","date","time","endDate","endTime","durationMinutes","allDay","calendarName","notes","reminderMinutes","noReminder","continueCurrent"],"properties":{
         "operation":{"type":"string","enum":["create","agenda","move"]},"title":{"type":["string","null"]},
         "fromDate":{"type":["string","null"]},"throughDate":{"type":["string","null"]},"date":{"type":["string","null"]},
         "time":{"type":["string","null"]},"endDate":{"type":["string","null"]},"endTime":{"type":["string","null"]},
         "durationMinutes":{"type":["integer","null"]},"allDay":{"type":["boolean","null"]},"calendarName":{"type":["string","null"]},
         "notes":{"type":["string","null"]},"reminderMinutes":{"type":["integer","null"]},"noReminder":{"type":["boolean","null"]},
-        "linkCurrentTask":{"type":["boolean","null"]},"continueCurrent":{"type":["boolean","null"]}}},
+        "continueCurrent":{"type":["boolean","null"]}}},
       "textEdit":{"type":["object","null"],"additionalProperties":false,"required":["title","description","checklist"],"properties":{
         "title":{"type":["string","null"]},"description":{"type":["string","null"]},
         "checklist":{"type":["array","null"],"items":{"type":"string"}}}}

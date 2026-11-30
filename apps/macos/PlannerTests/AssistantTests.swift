@@ -140,7 +140,7 @@ import Testing
         let service = AssistantService(store: store)
         var task = AssistantAction(proposal: proposal(), context: context())
         task.proposal.date = nil
-        var event = AssistantAction(proposal: proposal(.event), context: context()); event.proposal.linkTo = "task1"
+        var event = AssistantAction(proposal: proposal(.event), context: context()); event.proposal.linkTo = "removed-task"
         service.archive.threads[0].actions = [event, task]
         let fake = FakeCalendarStore(); let calendar = CalendarService(store: fake)
         let tasks = TaskService(context: container.mainContext)
@@ -148,7 +148,7 @@ import Testing
         await service.apply(taskService: tasks, calendar: calendar, folders: [])
         #expect(try container.mainContext.fetchCount(FetchDescriptor<PlannerTask>()) == 1)
         #expect(fake.saves == 1)
-        #expect(try container.mainContext.fetchCount(FetchDescriptor<TaskEventLink>()) == 1)
+        #expect(try container.mainContext.fetchCount(FetchDescriptor<TaskEventLink>()) == 0)
     }
     @Test func missingEventTimeAndTaskReminderNeverAppearReady() {
         var action = AssistantAction(proposal: proposal(.event), context: context()); action.proposal.time = nil

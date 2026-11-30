@@ -4,7 +4,7 @@
 
 ## Что хранится на устройстве
 
-Названия задач и папок, описания, подзадачи, сроки, отметки выполнения и связи с событиями сохраняются в локальной библиотеке SwiftData внутри sandbox-контейнера приложения. Заметки и их вложения сохраняются рядом с библиотекой. Совместимый сервер получает заметки при синхронизации облачной библиотеки. Язык, размеры панелей и выбор календарей сохраняются локально в настройках.
+Названия задач и папок, описания, подзадачи, сроки и отметки выполнения сохраняются в локальной библиотеке SwiftData внутри sandbox-контейнера приложения. Заметки и их вложения сохраняются рядом с библиотекой. Совместимый сервер получает заметки при синхронизации облачной библиотеки. Язык, размеры панелей и выбор календарей сохраняются локально в настройках.
 
 Режим «Только на устройстве» доступен без аккаунта. В облачном режиме сервер приложения получает адрес электронной почты и данные синхронизируемой библиотеки. Обмен идёт по HTTPS, токены входа хранятся в Связке ключей macOS. В приложении нет рекламы и аналитических SDK.
 
@@ -18,7 +18,7 @@
 
 События сохраняются через EventKit в системном календаре. Если выбранный календарь связан с iCloud, Google, Exchange или другим провайдером, синхронизация выполняется системой и соответствующим сервисом по его условиям. Нельзя считать такие события исключительно локальными данными.
 
-Приложение хранит локальные идентификаторы связанных событий и последние известные название и дату, чтобы показывать связь с задачей.
+В библиотеках и резервных копиях предыдущих версий могут храниться локальные идентификаторы, названия и даты ранее связанных событий.
 
 ## Уведомления
 
@@ -26,7 +26,7 @@
 
 ## Удаление и разрешения
 
-Задачи и события можно удалить через интерфейс. Удаление задачи удаляет её локальные связи и подзадачи, но сохраняет события календаря. Удаление события не удаляет задачу.
+Задачи и события можно удалить через интерфейс. Задачи хранятся в библиотеке Takt, а события в системном календаре.
 
 Отозвать доступ можно в настройках macOS: **Конфиденциальность и безопасность → Календари**. Отзыв доступа не удаляет ранее созданные события. Локальная библиотека сохраняется между перезапусками; удаление самого `.app` не следует считать гарантированным удалением данных. Резервные копии системы могут содержать прежние данные.
 
@@ -38,15 +38,15 @@
 
 ## English
 
-Takt stores task content, folders, subtasks, deadlines and event links in a local SwiftData library inside its app sandbox. Notes and their attachments are stored with the library. A compatible server receives notes when the cloud library syncs. Preferences are stored locally. On-device mode requires no account. In cloud mode, the app server receives your email address and the library data you sync. The app connects over HTTPS and keeps sign-in tokens in the macOS Keychain. There are no ads or analytics SDKs.
+Takt stores task content, folders, subtasks and deadlines in a local SwiftData library inside its app sandbox. Notes and their attachments are stored with the library. A compatible server receives notes when the cloud library syncs. Preferences are stored locally. On-device mode requires no account. In cloud mode, the app server receives your email address and the library data you sync. The app connects over HTTPS and keeps sign-in tokens in the macOS Keychain. There are no ads or analytics SDKs.
 
 When you send a message, Takt sends it and the selected context to the connected AI provider. Chat history is stored on your Mac. Sign-in tokens and provider API keys are stored in the macOS Keychain. When you confirm transcription, the app sends the audio to the provider of your selected transcription model. When Use note is enabled in the context menu, the app sends the open note’s title and text to the selected provider with your message.
 
-Calendar access is requested only after you choose to connect calendars. EventKit reads and writes the system calendar. Events may sync via iCloud or another calendar provider configured in macOS; that provider's privacy terms apply. Declining calendar access does not prevent task management.
+Calendar access is requested only after you choose to connect calendars. EventKit reads and writes the system calendar. Events may sync via iCloud or another calendar provider configured in macOS; that provider's privacy terms apply. Declining calendar access does not prevent task management. Libraries and backups from earlier versions may contain local identifiers, titles, and dates for previously linked events.
 
 With notification permission, Takt passes the task title, local ID and deadline to macOS for local notification delivery. No notification content is sent to the developer. Lock-screen previews follow macOS notification settings. Reminder preferences stay local. Change permission in System Settings → Notifications → Takt.
 
-Deleting a task removes its local subtasks and links but keeps calendar events. Deleting an event keeps the task. Revoke access in macOS Privacy & Security → Calendars. Revoking permission does not delete existing events. Removing the app bundle alone does not guarantee deletion of the local library; system backups may retain earlier data.
+Revoke access in macOS Privacy & Security → Calendars. Revoking permission does not delete existing events. Removing the app bundle alone does not guarantee deletion of the local library; system backups may retain earlier data.
 
 Public GitHub issues are visible to others. Do not include personal tasks or events in reports. The maintainer is [Alex-De-Vep](https://github.com/Alex-De-Vep).
 

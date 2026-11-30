@@ -127,16 +127,7 @@ final class AssistantService {
         if let move = action.calendarMove {
             return calendars.contains { $0.id == move.source.calendarID } ? [] : ["Нет доступного календаря для переноса события."]
         }
-        var issues = ActionPlanValidator.problems(action, folders: folders, calendars: calendars)
-        if action.proposal.kind == .event, let link = action.proposal.linkTo, link != action.context.taskID {
-            let source = current?.actions.first { $0.proposal.key == link && $0.proposal.kind == .task }
-            if let source {
-                if source.status != .created && (!source.included || !ActionPlanValidator.problems(source, folders: folders, calendars: calendars).isEmpty) {
-                    issues.append("Сначала включите и заполните связанную задачу.")
-                }
-            } else { issues.append("Связанная задача недоступна. Создайте её или исправьте предложение.") }
-        }
-        return issues
+        return ActionPlanValidator.problems(action, folders: folders, calendars: calendars)
     }
     func readyCount(folders: [AssistantFolder], calendars: [AssistantCalendar], actionID: UUID? = nil,
                     kind: AssistantProposal.Kind? = nil) -> Int {
@@ -148,11 +139,7 @@ final class AssistantService {
         applying = true; error = nil; defer { applying = false }
         let folderSnapshots = Self.folders(folders, preferences: nil)
         let calendars = calendar.calendars.filter(\.writable).map { AssistantCalendar(id: $0.id, name: $0.title) }
-        // Новые задачи сохраняются раньше связанных событий, независимо от порядка ответа модели.
-        let indices = archive.threads[t].actions.indices.sorted {
-            archive.threads[t].actions[$0].proposal.kind == .task && archive.threads[t].actions[$1].proposal.kind == .event
-        }
-        for a in indices {
+        for a in archive.threads[t].actions.indices {
             var action = archive.threads[t].actions[a]
             guard actionID == nil || action.id == actionID, kind == nil || action.proposal.kind == kind, action.included, [.pending, .failed].contains(action.status), !hasUnreviewedText(for: action.id) else { continue }
             let problems = problems(action, folders: folderSnapshots, calendars: calendars)
@@ -172,34 +159,16 @@ final class AssistantService {
                     action.createdEventID = saved.identifier
                     action.createdEventExternalID = saved.externalIdentifier
                 } else {
-                    let linkedTask: PlannerTask?
-                    if let link = action.proposal.linkTo {
-                        let taskID: UUID?
-                        if link == action.context.taskID { taskID = UUID(uuidString: link) }
-                        else { taskID = archive.threads[t].actions.first(where: { $0.proposal.key == link && $0.proposal.kind == .task && $0.status == .created })?.createdTaskID }
-                        guard let taskID, let task = try taskService.assistantTask(id: taskID) else {
-                            throw AssistantFailure(message: "Связанная задача недоступна. Создайте её или исправьте предложение.")
-                        }
-                        linkedTask = task
-                    } else { linkedTask = nil }
-                    let event: CalendarEvent
                     if let identifier = action.createdEventID {
-                        guard let existing = calendar.resolve(identifier: identifier, externalIdentifier: action.createdEventExternalID) else {
+                        guard calendar.resolve(identifier: identifier, externalIdentifier: action.createdEventExternalID) != nil else {
                             throw AssistantFailure(message: "Созданное событие недоступно. Повторное событие не создаётся.")
                         }
-                        event = existing
                     } else {
-                        event = try calendar.save(ActionPlanValidator.eventDraft(action), original: nil)
+                        let event = try calendar.save(ActionPlanValidator.eventDraft(action), original: nil)
                         action.createdEventID = event.identifier; action.createdEventExternalID = event.externalIdentifier
                         archive.threads[t].actions[a] = action
                         // При ошибке журнала сохраняем известный ID в памяти и запрещаем новые записи.
                         guard persist() else { archive.threads[t].actions[a].status = .needsReview; storageFailed = true; return }
-                    }
-                    if let linkedTask, !action.linked {
-                        if !(linkedTask.eventLinks ?? []).contains(where: { $0.eventIdentifier == event.identifier }) {
-                            guard taskService.link(event, to: linkedTask) else { throw AssistantFailure(message: "Событие создано, но связь не сохранена. Повторите сохранение связи.") }
-                        }
-                        action.linked = true
                     }
                 }
                 action.status = .created

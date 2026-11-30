@@ -108,7 +108,7 @@
 "Повторить сохранение связи" = "Retry saving link";
 "Редактировать" = "Edit";
 "Удалить событие?" = "Delete event?";
-"Событие будет удалено из системного календаря. Задача сохранится." = "The event will be deleted from the system calendar. The task will be kept.";
+"Событие будет удалено из системного календаря." = "The event will be deleted from the system calendar.";
 "Название события" = "Event title";
 "Начало" = "Start";
 "Окончание" = "End";
