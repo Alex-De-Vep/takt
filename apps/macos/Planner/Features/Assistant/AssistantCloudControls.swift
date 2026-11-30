@@ -82,7 +82,9 @@ struct AssistantChatModelMenu: View {
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
                     .fixedSize(horizontal: true, vertical: false)
             } else {
-                modelMenu(models, selected: selected, title: title).menuStyle(.borderedButton).frame(maxWidth: 245)
+                modelMenu(models, selected: selected, title: title)
+                    .menuStyle(.borderedButton)
+                    .frame(maxWidth: 245, alignment: .trailing)
             }
         }
         .help(title)
@@ -151,6 +153,7 @@ struct AssistantSpeechModelMenu: View {
     @Environment(\.translations) private var strings
     let service: AssistantService
     let preferences: AppPreferences
+    var menuAlignment: Alignment = .center
 
     var body: some View {
         let models = service.modelCatalog(preferences: preferences).filter {
@@ -170,7 +173,8 @@ struct AssistantSpeechModelMenu: View {
         } label: {
             Text(title).lineLimit(1)
         }
-        .menuStyle(.borderedButton).frame(maxWidth: 245)
+        .menuStyle(.borderedButton)
+        .frame(maxWidth: 245, alignment: menuAlignment)
         .disabled(models.isEmpty)
         .help(title)
         .accessibilityLabel(strings["Модель для расшифровки"])

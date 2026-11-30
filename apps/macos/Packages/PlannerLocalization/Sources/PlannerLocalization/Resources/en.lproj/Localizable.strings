@@ -256,7 +256,6 @@
 "Уведомления о сроке зависят от общих настроек приложения." = "Deadline notifications follow the app notification settings.";
 "За %d мин" = "%d min before";
 "%d мин" = "%d min";
-"Добавлять в текущую папку" = "Use the current folder";
 "Папка по умолчанию" = "Default folder";
 "Длительность события" = "Event duration";
 "Напоминание события" = "Event reminder";
@@ -294,7 +293,7 @@
 
 "Использовать выбранную задачу" = "Use the selected task";
 
-"Контекст ИИ-чата" = "AI chat context";
+"Параметры ИИ-чата" = "AI chat settings";
 "Автоматически добавлять контекст ИИ-чата" = "Automatically add AI chat context";
 "Добавляет открытую задачу или заметку и текущую пользовательскую папку. Контекст можно убрать перед отправкой." = "Adds the open task or note and the current custom folder. You can remove context before sending.";
 "Следовать за открытой папкой" = "Follow the open folder";

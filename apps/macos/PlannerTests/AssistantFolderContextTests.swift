@@ -187,9 +187,16 @@ import Testing
             #expect(result.messages.last?.folderUsage?.count == 1)
         }
 
-        var fallback = context
-        fallback.defaultFolderID = "inbox"
-        #expect(AssistantService.applyChatFolder(UUID(), to: &fallback) == nil)
-        #expect(fallback.defaultFolderID == "inbox")
+        let detached = AssistantThread(usesWorkspaceFolder: false)
+        let detachedFolderID = detached.chatFolderSelection(automatically: true).folderID(in: .folder(snapshot.id))
+        #expect(detachedFolderID == nil)
+        for unavailableFolderID in [detachedFolderID, UUID()] {
+            var fallback = context
+            fallback.defaultFolderID = other.id
+            #expect(AssistantService.applyChatFolder(unavailableFolderID, to: &fallback) == nil)
+            let result = try AssistantService.cloudReply(tasks, to: detached, drafts: [:],
+                text: "Предложи новую задачу", context: fallback, edit: nil)
+            #expect(result.actions.first?.proposal.folderID == other.id)
+        }
     }
 }

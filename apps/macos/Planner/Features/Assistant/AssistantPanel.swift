@@ -61,21 +61,13 @@ struct AssistantPanel: View {
         guard let id = chatFolderID else { return nil }
         return folders.first { $0.id == id && !$0.isDeleted }
     }
-    private var attachedWorkspaceFolder: TaskFilter? {
-        openNote != nil || preferences.assistantUseCurrentFolder ? workspaceFolder : nil
-    }
 
     private var context: AssistantContext {
-        let defaultFolder: String
-        if let folder = attachedWorkspaceFolder {
-            if case .folder(let id) = folder { defaultFolder = id.uuidString }
-            else { defaultFolder = folder.id }
-        } else {
-            defaultFolder = folderOptions.contains { $0.id == preferences.assistantDefaultFolder }
-                ? preferences.assistantDefaultFolder : "inbox"
-        }
+        let folders = folderOptions
+        let defaultFolder = folders.contains { $0.id == preferences.assistantDefaultFolder }
+            ? preferences.assistantDefaultFolder : "inbox"
         return AssistantContext(now: .now, timeZoneID: TimeZone.current.identifier,
-            language: preferences.language.resolvedCode, folders: folderOptions, calendars: calendarOptions,
+            language: preferences.language.resolvedCode, folders: folders, calendars: calendarOptions,
             defaultFolderID: defaultFolder, defaultCalendarID: calendar.creationCalendar(preferred: preferences.creationCalendarID),
             taskID: taskIsAttached ? selectedTask?.id.uuidString : nil, taskTitle: taskIsAttached ? selectedTask?.displayTitle(using: strings) : nil,
             durationMinutes: preferences.assistantDuration, reminderMinutes: preferences.assistantReminder < 0 ? nil : preferences.assistantReminder)
