@@ -87,29 +87,23 @@ struct AssistantSettingsSection: View {
                     .accessibilityIdentifier("assistant-settings-chat-model")
             }
             LabeledContent(strings["Модель для расшифровки"]) {
-                AssistantSpeechModelMenu(service: assistant, preferences: preferences)
+                AssistantSpeechModelMenu(service: assistant, preferences: preferences, menuAlignment: .trailing)
             }
         }
 
-        Section(strings["Контекст ИИ-чата"]) {
-            Toggle(strings["Автоматически добавлять контекст ИИ-чата"], isOn: $preferences.assistantAutomaticallyAttachContext)
-                .tint(PlannerStyle.settingsControlTint)
-            Text(strings["Добавляет открытую задачу или заметку и текущую пользовательскую папку. Контекст можно убрать перед отправкой."])
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Toggle(strings["Следовать за открытой папкой"], isOn: $preferences.assistantFollowsWorkspaceFolder)
-                .tint(PlannerStyle.settingsControlTint)
-            Text(strings["При переходе в другую пользовательскую папку чат переключится на неё. Ручной выбор действует до смены папки."])
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-
-        Section(strings["Помощник"]) {
-            Toggle(strings["Добавлять в текущую папку"], isOn: $preferences.assistantUseCurrentFolder)
-                .tint(PlannerStyle.settingsControlTint)
+        Section(strings["Параметры ИИ-чата"]) {
+            chatOption("Автоматически добавлять контекст ИИ-чата",
+                       description: "Добавляет открытую задачу или заметку и текущую пользовательскую папку. Контекст можно убрать перед отправкой.",
+                       isOn: $preferences.assistantAutomaticallyAttachContext)
+            chatOption("Следовать за открытой папкой",
+                       description: "При переходе в другую пользовательскую папку чат переключится на неё. Ручной выбор действует до смены папки.",
+                       isOn: $preferences.assistantFollowsWorkspaceFolder)
             Picker(strings["Папка по умолчанию"], selection: $preferences.assistantDefaultFolder) {
                 ForEach(AssistantService.folders(folders, preferences: preferences)) { Text($0.name).tag($0.id) }
             }
+        }
+
+        Section {
             Button(strings["Очистить историю…"], role: .destructive) { clearHistory = true }
                 .disabled(assistant.generating || assistant.applying)
         }
@@ -117,5 +111,20 @@ struct AssistantSettingsSection: View {
             Button(strings["Очистить"], role: .destructive) { assistant.clearHistory() }
             Button(strings["Отмена"], role: .cancel) {}
         } message: { Text(strings["Созданные задачи и события сохранятся."]) }
+    }
+
+    private func chatOption(_ title: String, description: String, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(strings[title])
+                Text(strings[description])
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .tint(PlannerStyle.settingsControlTint)
+        .accessibilityLabel(strings[title])
+        .accessibilityHint(strings[description])
     }
 }

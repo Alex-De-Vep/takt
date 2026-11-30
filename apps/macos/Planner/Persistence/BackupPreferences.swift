@@ -12,6 +12,7 @@ struct BackupPreferences: Codable, Sendable {
     let creationCalendarID: String?
     let assistantWidth: Double
     let assistantDefaultFolder: String
+    // Older versions require this field when reading a backup.
     let assistantUseCurrentFolder: Bool
     let assistantAutomaticallyAttachContext: Bool?
     let assistantFollowsWorkspaceFolder: Bool?
@@ -33,7 +34,7 @@ struct BackupPreferences: Codable, Sendable {
         creationCalendarID = preferences.creationCalendarID
         assistantWidth = preferences.assistantWidth
         assistantDefaultFolder = preferences.assistantDefaultFolder
-        assistantUseCurrentFolder = preferences.assistantUseCurrentFolder
+        assistantUseCurrentFolder = false
         assistantAutomaticallyAttachContext = preferences.assistantAutomaticallyAttachContext
         assistantFollowsWorkspaceFolder = preferences.assistantFollowsWorkspaceFolder
         assistantDuration = preferences.assistantDuration
@@ -55,7 +56,6 @@ struct BackupPreferences: Codable, Sendable {
         preferences.creationCalendarID = creationCalendarID
         preferences.assistantWidth = min(520, max(360, assistantWidth))
         preferences.assistantDefaultFolder = assistantDefaultFolder
-        preferences.assistantUseCurrentFolder = assistantUseCurrentFolder
         if let assistantAutomaticallyAttachContext {
             preferences.assistantAutomaticallyAttachContext = assistantAutomaticallyAttachContext
         }
