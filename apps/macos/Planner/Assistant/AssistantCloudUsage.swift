@@ -28,9 +28,11 @@ extension AssistantArchive {
         var today = AssistantUsageTotal()
         for thread in threads {
             for message in thread.messages where message.role == .assistant {
-                guard let usage = message.cloudUsage, usage.gatewayProfileID == gatewayProfileID else { continue }
-                if thread.id == threadID { conversation.add(usage) }
-                if let day, message.createdAt >= day.start, message.createdAt < day.end { today.add(usage) }
+                let usages = [message.cloudUsage].compactMap { $0 } + (message.folderUsage ?? [])
+                for usage in usages where usage.gatewayProfileID == gatewayProfileID {
+                    if thread.id == threadID { conversation.add(usage) }
+                    if let day, message.createdAt >= day.start, message.createdAt < day.end { today.add(usage) }
+                }
             }
         }
         return (conversation, today)

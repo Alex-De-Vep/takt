@@ -13,6 +13,8 @@ struct BackupPreferences: Codable, Sendable {
     let assistantWidth: Double
     let assistantDefaultFolder: String
     let assistantUseCurrentFolder: Bool
+    let assistantAutomaticallyAttachContext: Bool?
+    let assistantFollowsWorkspaceFolder: Bool?
     let assistantDuration: Int
     let assistantReminder: Int
     let deadlinesEnabled: Bool
@@ -32,6 +34,8 @@ struct BackupPreferences: Codable, Sendable {
         assistantWidth = preferences.assistantWidth
         assistantDefaultFolder = preferences.assistantDefaultFolder
         assistantUseCurrentFolder = preferences.assistantUseCurrentFolder
+        assistantAutomaticallyAttachContext = preferences.assistantAutomaticallyAttachContext
+        assistantFollowsWorkspaceFolder = preferences.assistantFollowsWorkspaceFolder
         assistantDuration = preferences.assistantDuration
         assistantReminder = preferences.assistantReminder
         deadlinesEnabled = preferences.deadlineNotificationsEnabled
@@ -52,6 +56,12 @@ struct BackupPreferences: Codable, Sendable {
         preferences.assistantWidth = min(520, max(360, assistantWidth))
         preferences.assistantDefaultFolder = assistantDefaultFolder
         preferences.assistantUseCurrentFolder = assistantUseCurrentFolder
+        if let assistantAutomaticallyAttachContext {
+            preferences.assistantAutomaticallyAttachContext = assistantAutomaticallyAttachContext
+        }
+        if let assistantFollowsWorkspaceFolder {
+            preferences.assistantFollowsWorkspaceFolder = assistantFollowsWorkspaceFolder
+        }
         preferences.assistantDuration = min(1440, max(5, assistantDuration))
         preferences.assistantReminder = assistantReminder
         preferences.deadlineNotificationsEnabled = deadlinesEnabled

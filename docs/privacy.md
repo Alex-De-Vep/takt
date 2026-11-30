@@ -10,7 +10,7 @@
 
 ## ИИ-помощник
 
-При отправке сообщения Takt передаёт его и выбранный контекст подключённому ИИ-провайдеру. История разговоров хранится на Mac. Токены входа и ключи провайдеров хранятся в Связке ключей macOS. При подтверждении расшифровки приложение отправляет аудио провайдеру выбранной модели. Если в меню контекста включено «Использовать заметку», заголовок и текст открытой заметки отправляются выбранному провайдеру вместе с сообщением.
+При отправке сообщения Takt передаёт его и выбранный контекст подключённому ИИ-провайдеру. По умолчанию контекст включает открытую задачу или заметку и текущую пользовательскую папку. Автоконтекст можно отключить в настройках помощника. Текст прикреплённой записи отправляется с сообщением, а материалы папки — по запросу на анализ. Перед отправкой можно убрать запись или папку из контекста. История разговоров хранится на Mac. Токены входа и ключи провайдеров хранятся в Связке ключей macOS. При подтверждении расшифровки приложение отправляет аудио провайдеру выбранной модели.
 
 ## Доступ к календарю
 
@@ -40,7 +40,7 @@
 
 Takt stores task content, folders, subtasks and deadlines in a local SwiftData library inside its app sandbox. Notes and their attachments are stored with the library. A compatible server receives notes when the cloud library syncs. Preferences are stored locally. On-device mode requires no account. In cloud mode, the app server receives your email address and the library data you sync. The app connects over HTTPS and keeps sign-in tokens in the macOS Keychain. There are no ads or analytics SDKs.
 
-When you send a message, Takt sends it and the selected context to the connected AI provider. Chat history is stored on your Mac. Sign-in tokens and provider API keys are stored in the macOS Keychain. When you confirm transcription, the app sends the audio to the provider of your selected transcription model. When Use note is enabled in the context menu, the app sends the open note’s title and text to the selected provider with your message.
+When you send a message, Takt sends it and the selected context to the connected AI provider. By default, context includes the open task or note and the current custom folder. You can turn off automatic context in Assistant settings. The app sends the text of the attached item with the message and sends folder materials when you request analysis. You can remove the item or folder from context before sending. Chat history is stored on your Mac. Sign-in tokens and provider API keys are stored in the macOS Keychain. When you confirm transcription, the app sends the audio to the provider of your selected transcription model.
 
 Calendar access is requested only after you choose to connect calendars. EventKit reads and writes the system calendar. Events may sync via iCloud or another calendar provider configured in macOS; that provider's privacy terms apply. Declining calendar access does not prevent task management. Libraries and backups from earlier versions may contain local identifiers, titles, and dates for previously linked events.
 

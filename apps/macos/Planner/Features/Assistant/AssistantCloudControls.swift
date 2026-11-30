@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct AssistantMenuLabel<Content: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var expanded = false
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -8,6 +10,8 @@ struct AssistantMenuLabel<Content: View>: View {
             content
             Image(systemName: "chevron.down")
                 .font(.caption2.bold())
+                .rotationEffect(.degrees(expanded ? 180 : 0))
+                .animation(PlannerMotion.animation(.feedback, reduceMotion: reduceMotion), value: expanded)
                 .accessibilityHidden(true)
         }
         .foregroundStyle(PlannerStyle.assistantGradient)

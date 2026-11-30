@@ -131,7 +131,10 @@
 
 ### Folder, task, and note context
 
-- The **Message context** menu next to the model selector contains **Use folder**, **Use task**, and **Use note**. Check the attached context before sending. Open the task or note you want to use first.
+- Use **Attach folder** above the message field. **Current folder** follows navigation, and choosing a named folder pins it to this conversation. The cross next to the folder name removes it from context so you can choose another one. An attached folder is the default destination for new tasks. You can name another destination in your message or choose it in the draft.
+- Use **Settings → Assistant → AI chat context** to turn off automatic attachment of the open task or note and the current custom folder. Before sending, you can remove an item with the cross or add it again with **Work on this task in chat** or **Work on this note in chat**.
+- In the same section, turn on **Follow the open folder** to switch the chat folder as you open different custom folders. Selecting or removing a folder manually applies until you switch folders. Turning the setting off restores the conversation’s saved selection.
+- Ask for a list of the folder’s tasks or notes, a collection of their text, or new task drafts based on the analysis. Takt sends the material to the selected compatible model when analyzing. Confirm the tasks in chat or click **Save as a note** under an analysis to create a note in its source folder.
 - Context helps the assistant choose a destination folder and work with the open record's text. After switching tasks or notes, check the context of your next message.
 - Your message, the current conversation's history, and attached context are sent to the selected AI provider to produce a response. The connection determines which service handles the request.
 
