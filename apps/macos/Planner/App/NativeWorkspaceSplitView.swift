@@ -266,7 +266,6 @@ final class WorkspaceSplitController: NSSplitViewController, NSToolbarDelegate {
     private let calendarHeaderShadow = WorkspaceCalendarHeaderShadow()
     private var folderSurface: WorkspaceToolbarButtonSurface!
     private var sidebarSurface: WorkspaceToolbarButtonSurface!
-    private var deleteTaskSurface: WorkspaceToolbarButtonSurface!
     private var toolbarAlignmentScheduled = false
     private var collapsedObservation: NSKeyValueObservation?
     private var newFolderAction: (() -> Void)?
@@ -360,12 +359,13 @@ final class WorkspaceSplitController: NSSplitViewController, NSToolbarDelegate {
         headingToolbarItem.view = folderHeading
         // Это подпись раздела: явно отключаем стеклянную подложку, которую NSToolbar добавляет по умолчанию.
         headingToolbarItem.isBordered = false
+        let detailActionInset: CGFloat = 8
         configureButtonSurface(for: newTaskToolbarItem, content: newTaskButton)
-        configureButtonSurface(for: checklistToolbarItem, content: checklistButton)
+        configureButtonSurface(for: checklistToolbarItem, content: checklistButton, leadingInset: detailActionInset)
         checklistToolbarItem.isHidden = true
         checklistButton.isEnabled = false
-        configureButtonSurface(for: recordVoiceItem, content: recordVoiceButton)
-        configureButtonSurface(for: recordCallItem, content: recordCallButton)
+        configureButtonSurface(for: recordVoiceItem, content: recordVoiceButton, leadingInset: detailActionInset)
+        configureButtonSurface(for: recordCallItem, content: recordCallButton, leadingInset: detailActionInset)
         let recordingSize = NSSize(width: 134, height: WorkspaceToolbarButtonSurface.diameter)
         let recordingSurface = WorkspaceToolbarContentView(frame: NSRect(origin: .zero, size: recordingSize))
         recordingSurface.translatesAutoresizingMaskIntoConstraints = false
@@ -386,15 +386,15 @@ final class WorkspaceSplitController: NSSplitViewController, NSToolbarDelegate {
         activeRecordingItem.visibilityPriority = .user
         activeRecordingItem.isHidden = true
         updateNoteRecording(nil, voiceTitle: "", callTitle: "")
-        configureButtonSurface(for: deadlineToolbarItem, content: deadlineHost)
+        configureButtonSurface(for: deadlineToolbarItem, content: deadlineHost, leadingInset: detailActionInset)
         deadlineToolbarItem.isHidden = true
         deadlineToolbarItem.visibilityPriority = .high
-        configureButtonSurface(for: folderLabelsToolbarItem, content: folderLabelsHost)
+        configureButtonSurface(for: folderLabelsToolbarItem, content: folderLabelsHost, leadingInset: detailActionInset)
         folderLabelsToolbarItem.isHidden = true
         folderLabelsToolbarItem.visibilityPriority = .high
-        deleteTaskSurface = configureButtonSurface(for: deleteTaskToolbarItem, content: deleteTaskHost)
+        configureButtonSurface(for: deleteTaskToolbarItem, content: deleteTaskHost, leadingInset: detailActionInset)
         deleteTaskToolbarItem.isHidden = true
-        configureButtonSurface(for: pinNoteToolbarItem, content: pinNoteHost)
+        configureButtonSurface(for: pinNoteToolbarItem, content: pinNoteHost, leadingInset: detailActionInset)
         pinNoteToolbarItem.isHidden = true
         pinNoteToolbarItem.visibilityPriority = .high
         folderToolbarItem.visibilityPriority = .high
@@ -458,8 +458,6 @@ final class WorkspaceSplitController: NSSplitViewController, NSToolbarDelegate {
             item: deleteTaskToolbarItem, host: deleteTaskHost, selector: #selector(requestItemDeletion)) { [weak self] in
                 self?.requestItemDeletion()
             }
-        // Добавляем такой же отступ между закреплением заметки и корзиной.
-        deleteTaskSurface.leadingInset = noteActions == nil ? 0 : 8
         deleteTaskToolbarItem.isHidden = deleteItemAction == nil
         if let noteActions {
             updateHostedAction(title: noteActions.pinTitle, symbol: noteActions.isPinned ? "pin.fill" : "pin",
@@ -747,12 +745,12 @@ final class WorkspaceSplitController: NSSplitViewController, NSToolbarDelegate {
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         // Нативные разделители продолжают границы колонок через шапку и удерживают кнопки над задачей.
-        // Фиксированные отступы остаются на месте при скрытии кнопок другой карточки.
+        // Отступы действий входят в их собственные представления и скрываются вместе с ними.
         [.plannerNewFolder, .plannerToggleSidebar]
         + (sidebarItem.isCollapsed ? [] : [.sidebarTrackingSeparator])
         + [.plannerFolderHeading, .flexibleSpace, .plannerSearch, .plannerDetailTrackingSeparator,
-         .plannerNewTask, .space, .plannerFolderLabels, .plannerChecklist, .plannerRecordVoice, .space,
-         .plannerRecordCall, .plannerDeadline, .space, .plannerPinNote, .plannerDeleteTask]
+         .plannerNewTask, .plannerFolderLabels, .plannerChecklist, .plannerRecordVoice,
+         .plannerRecordCall, .plannerDeadline, .plannerPinNote, .plannerDeleteTask]
         + (activeRecordingItem.isHidden ? [] : [.plannerActiveRecording])
         + [.flexibleSpace, .plannerRightPanelSwitch] + calendarToolbarIdentifiers
     }
@@ -890,8 +888,10 @@ final class WorkspaceSplitController: NSSplitViewController, NSToolbarDelegate {
         button.translatesAutoresizingMaskIntoConstraints = false
     }
 
-    @discardableResult private func configureButtonSurface(for item: NSToolbarItem, content: NSView) -> WorkspaceToolbarButtonSurface {
+    @discardableResult private func configureButtonSurface(for item: NSToolbarItem, content: NSView,
+                                                           leadingInset: CGFloat = 0) -> WorkspaceToolbarButtonSurface {
         let surface = WorkspaceToolbarButtonSurface(content: content)
+        surface.leadingInset = leadingInset
         item.view = surface
         // Отключаем автоматическую овальную подложку: стекло уже нарисовано ровно одним кругом.
         item.isBordered = false

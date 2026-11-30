@@ -5,10 +5,12 @@ import SwiftUI
 enum PlannerStyle {
     static let accent = Color("AccentColor")
 
-    private static let settingsAccentLight: UInt32 = 0x59616D
-    static let settingsAccent = color(light: settingsAccentLight, dark: 0xA7B1BF)
-    static let settingsSelection = color(light: 0xE9ECF1, dark: 0x323740)
-    static let settingsControlTint = Color(nsColor: rgb(settingsAccentLight))
+    private static let settingsAccentLight: UInt32 = 0x8F3048
+    static let settingsAccent = color(light: settingsAccentLight, dark: 0xE997AA)
+    static let settingsSelection = color(light: settingsAccentLight, dark: 0xA23F55)
+    static let settingsSelectionForeground = Color.white
+    static let settingsSidebarIcon = color(light: 0x59616D, dark: 0xA7B1BF)
+    static let settingsControlTint = settingsSelection
 
     private static let assistantBlue: UInt32 = 0x2E58FF
     static let assistantAccent = Color(nsColor: rgb(assistantBlue))

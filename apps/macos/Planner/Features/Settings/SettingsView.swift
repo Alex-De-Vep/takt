@@ -40,16 +40,24 @@ struct SettingsView: View {
                     ForEach(Pane.allCases, id: \.self) { pane in
                         Label {
                             Text(strings[pane.label.title])
-                                .foregroundStyle(selection == pane ? PlannerStyle.settingsAccent : .primary)
+                                .foregroundStyle(selection == pane ? PlannerStyle.settingsSelectionForeground : .primary)
                         } icon: {
-                            Image(systemName: pane.label.icon).foregroundStyle(PlannerStyle.settingsAccent)
+                            Image(systemName: pane.label.icon)
+                                .foregroundStyle(selection == pane ? PlannerStyle.settingsSelectionForeground : PlannerStyle.settingsSidebarIcon)
                         }
                         .accessibilityIdentifier("settings-pane-\(pane.rawValue)")
                         .tag(pane)
+                        .background(SidebarSelectionAppearance())
                         .listItemTint(.fixed(.clear))
-                        .listRowBackground(selection == pane
-                            ? RoundedRectangle(cornerRadius: 8).fill(PlannerStyle.settingsSelection).padding(.horizontal, 8)
-                            : nil)
+                        .listRowBackground(
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(selection == pane ? PlannerStyle.settingsSelection : .clear)
+                                .padding(.horizontal, 8)
+                                .transaction {
+                                    $0.animation = nil
+                                    $0.disablesAnimations = true
+                                }
+                        )
                     }
                 }
                 .listStyle(.sidebar)
