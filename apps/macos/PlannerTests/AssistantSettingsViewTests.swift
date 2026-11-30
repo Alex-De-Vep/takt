@@ -3,7 +3,7 @@ import Testing
 @testable import Planner
 
 @MainActor struct AssistantSettingsViewTests {
-    @Test func requestOpensAssistantSettings() async throws {
+    @Test func requestOpensAssistantSettingsWithCustomSelection() async throws {
         let suite = "AssistantSettings-\(UUID())"
         let defaults = try #require(UserDefaults(suiteName: suite))
         let directory = FileManager.default.temporaryDirectory.appending(path: suite)
@@ -30,5 +30,12 @@ import Testing
             try await Task.sleep(for: .milliseconds(50))
         }
         #expect(preferences.assistantSettingsRequest == nil)
+        let sidebar = try #require(settingsSidebar(in: host))
+        #expect(sidebar.selectionHighlightStyle == .none)
+    }
+
+    private func settingsSidebar(in view: NSView) -> NSTableView? {
+        if let table = view as? NSTableView, table.numberOfRows == 5 { return table }
+        return view.subviews.lazy.compactMap { settingsSidebar(in: $0) }.first
     }
 }

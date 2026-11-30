@@ -12,11 +12,17 @@ import Testing
         let completed = PlannerTask(title: "Completed task", folder: source)
         completed.completedAt = .now
         completed.descriptionText = "Full task description"
+        let unrelated = PlannerTask(title: "Private unrelated task", folder: other)
         container.mainContext.insert(completed)
-        container.mainContext.insert(PlannerTask(title: "Private unrelated task", folder: other))
+        container.mainContext.insert(unrelated)
         try container.mainContext.save()
-        try notes.createFolderResult(id: UUID(), folder: TaskFilter.folder(source.id).id, title: "Meeting", body: "Full note text")
+        let noteID = UUID()
+        try notes.createFolderResult(id: noteID, folder: TaskFilter.folder(source.id).id, title: "Meeting", body: "Full note text")
         try notes.createFolderResult(id: UUID(), folder: TaskFilter.folder(other.id).id, title: "Private", body: "Unrelated note text")
+        try tasks.folderLabels.save(name: "Follow up", rgb: 0x006D70, in: other.id, assigningTo: .task(completed.id))
+        try tasks.folderLabels.save(name: "Decisions", rgb: 0x006D70, in: source.id, assigningTo: .note(noteID))
+        try tasks.folderLabels.save(name: "Other task label", rgb: 0x006D70, in: other.id, assigningTo: .task(unrelated.id))
+        try tasks.folderLabels.save(name: "Unassigned label", rgb: 0x006D70, in: source.id)
 
         let snapshot = try tasks.assistantFolderSnapshot(id: source.id, notes: notes, language: "en")
         let result = snapshot.result(for: .collect)
@@ -24,7 +30,15 @@ import Testing
         #expect(result.taskCount == 1 && result.noteCount == 1)
         #expect(body.contains("Completed task") && body.contains("Full task description") && body.contains("Full note text"))
         #expect(!body.contains("Private") && !body.contains("Unrelated note text"))
-        #expect(snapshot.text(for: .listNotes) == "Note · Meeting")
+        #expect(snapshot.text(for: .listTasks).contains("Labels: Follow up"))
+        #expect(snapshot.text(for: .listNotes) == "Note · Meeting\nLabels: Decisions")
+        let analysis = snapshot.analysisBatches().joined(separator: "\n")
+        for material in [body, analysis] {
+            #expect(material.contains("Labels: Follow up"))
+            #expect(material.contains("Labels: Decisions"))
+            #expect(!material.contains("Other task label"))
+            #expect(!material.contains("Unassigned label"))
+        }
 
         let url = FileManager.default.temporaryDirectory.appending(path: "FolderAssistant-\(UUID()).json")
         defer { try? FileManager.default.removeItem(at: url) }

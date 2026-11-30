@@ -43,7 +43,8 @@ struct AssistantFolderSnapshot {
         let details: String
         let body: String
 
-        var fullText: String { [heading, details, body].filter { !$0.isEmpty }.joined(separator: "\n") }
+        var summary: String { details.isEmpty ? heading : heading + "\n" + details }
+        var fullText: String { body.isEmpty ? summary : summary + "\n" + body }
     }
 
     let id: UUID
@@ -70,8 +71,8 @@ struct AssistantFolderSnapshot {
 
     func text(for operation: AssistantFolderOperation) -> String {
         let text = switch operation {
-        case .listTasks: tasks.map { [$0.heading, $0.details].filter { !$0.isEmpty }.joined(separator: "\n") }
-        case .listNotes: notes.map(\.heading)
+        case .listTasks: tasks.map(\.summary)
+        case .listNotes: notes.map(\.summary)
         case .collect, .analyze, .proposeTasks: (tasks + notes).map(\.fullText)
         }
         return text.isEmpty ? (usesEnglish ? "No entries to show." : "Нет записей для обзора.") : text.joined(separator: "\n\n")
@@ -129,6 +130,11 @@ extension TaskService {
                                                        sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
         let sourceTasks = try context.fetch(taskQuery).filter { !$0.isDeleted }
         let english = language == "en"
+        func labelDetails(for target: FolderLabelTarget) -> String? {
+            let names = folderLabels.labels(for: target).map(\.name)
+            guard !names.isEmpty else { return nil }
+            return (english ? "Labels: " : "Ярлыки: ") + names.joined(separator: ", ")
+        }
         let taskEntries = try sourceTasks.map { task in
             let snapshot = try assistantTextSnapshot(task)
             let label = english ? "Task" : "Задача"
@@ -141,6 +147,7 @@ extension TaskService {
                 let date = deadline.includesTime ? deadline.date.formatted(.iso8601) : LocalDay.key(for: deadline.date, calendar: calendar)
                 details += " · \(english ? "Due" : "Срок") \(date)"
             }
+            if let labels = labelDetails(for: .task(task.id)) { details += "\n" + labels }
             let checklist = snapshot.checklist.map { "- [\($0.isCompleted ? "x" : " ")] \($0.title)" }
             let body = ([snapshot.description] + checklist).filter { !$0.isEmpty }.joined(separator: "\n")
             return AssistantFolderSnapshot.Entry(heading: "\(label) · \(title)", details: details, body: body)
@@ -150,7 +157,8 @@ extension TaskService {
         let noteEntries = notes.notes.filter { $0.folder == folderKey && $0.deletedAt == nil && !$0.isPurged }.map { note in
             let label = english ? "Note" : "Заметка"
             let title = note.title.isEmpty ? (english ? "Untitled" : "Без названия") : note.title
-            return AssistantFolderSnapshot.Entry(heading: "\(label) · \(title)", details: "", body: AssistantAttachedNote(note).body)
+            return AssistantFolderSnapshot.Entry(heading: "\(label) · \(title)",
+                details: labelDetails(for: .note(note.id)) ?? "", body: AssistantAttachedNote(note).body)
         }
         return AssistantFolderSnapshot(id: id, name: folder.name, usesEnglish: english, tasks: taskEntries, notes: noteEntries)
     }

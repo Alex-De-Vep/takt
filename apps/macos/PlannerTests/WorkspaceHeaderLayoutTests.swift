@@ -6,6 +6,25 @@ import Testing
 /// Геометрию проверяем без показа окна, запуска приложения и обращения к календарям.
 @MainActor
 struct WorkspaceHeaderLayoutTests {
+    @Test func documentActionSpacingTravelsWithEachButton() throws {
+        let controller = WorkspaceSplitController()
+        _ = controller.view
+        let toolbar = NSToolbar()
+        let actions = ["NewTask", "FolderLabels", "Checklist", "RecordVoice", "RecordCall", "Deadline", "PinNote", "DeleteTask"]
+            .map { NSToolbarItem.Identifier("Planner.\($0)") }
+        let identifiers = controller.toolbarDefaultItemIdentifiers(toolbar)
+        let first = try #require(identifiers.firstIndex(of: actions[0]))
+        #expect(Array(identifiers.dropFirst(first).prefix(actions.count)) == actions)
+        for (index, id) in actions.enumerated() {
+            let item = try #require(controller.toolbar(toolbar, itemForItemIdentifier: id, willBeInsertedIntoToolbar: true))
+            let surface = try #require(item.view as? WorkspaceToolbarButtonSurface)
+            let inset: CGFloat = index == 0 ? 0 : 8
+            #expect(surface.leadingInset == inset)
+            #expect(surface.fittingSize == NSSize(width: WorkspaceToolbarButtonSurface.diameter + inset,
+                                                  height: WorkspaceToolbarButtonSurface.diameter))
+        }
+    }
+
     @Test func wideCalendarFitsWindowAndRestoresPreferredWidth() throws {
         #expect(CalendarPanelLayout.panelWidth(1100) == 1100)
         #expect(CalendarPanelLayout.panelWidth(1600) == 1200)

@@ -712,7 +712,7 @@ private struct WorkspaceModeSwitch: View {
         .background {
             GeometryReader { geometry in
                 selection(width: geometry.size.width)
-                    .foregroundStyle(showsNotes ? PlannerStyle.noteControlAccent : PlannerStyle.color(light: 0x714BB0, dark: 0x7954B7))
+                    .foregroundStyle(showsNotes ? PlannerStyle.noteSelectionAccent : PlannerStyle.color(light: 0x714BB0, dark: 0x7954B7))
             }
         }
         .overlay {

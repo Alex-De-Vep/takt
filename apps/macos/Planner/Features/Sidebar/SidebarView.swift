@@ -278,8 +278,8 @@ private struct SidebarFolderRow: View {
     }
 }
 
-/// Фон рисует SidebarFolderRow, чтобы нативная подсветка не вспыхивала при смене папки.
-private struct SidebarSelectionAppearance: NSViewRepresentable {
+/// Оставляет выбранной строке только фон, который задаёт приложение.
+struct SidebarSelectionAppearance: NSViewRepresentable {
     func makeNSView(context: Context) -> Probe { Probe() }
 
     func updateNSView(_ view: Probe, context: Context) { view.hideNativeHighlight() }
