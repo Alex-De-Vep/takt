@@ -27,6 +27,12 @@ final class AppPreferences {
     var assistantWidth: Double { didSet { defaults.set(assistantWidth, forKey: "assistantWidth") } }
     var assistantDefaultFolder: String { didSet { defaults.set(assistantDefaultFolder, forKey: "assistantDefaultFolder") } }
     var assistantUseCurrentFolder: Bool { didSet { defaults.set(assistantUseCurrentFolder, forKey: "assistantUseCurrentFolder") } }
+    var assistantAutomaticallyAttachContext: Bool {
+        didSet { defaults.set(assistantAutomaticallyAttachContext, forKey: "assistantAutomaticallyAttachContext") }
+    }
+    var assistantFollowsWorkspaceFolder: Bool {
+        didSet { defaults.set(assistantFollowsWorkspaceFolder, forKey: "assistantFollowsWorkspaceFolder") }
+    }
     var assistantDuration: Int { didSet { defaults.set(assistantDuration, forKey: "assistantDuration") } }
     var assistantReminder: Int { didSet { defaults.set(assistantReminder, forKey: "assistantReminder") } }
     var calendarWidth: Double { didSet { defaults.set(calendarWidth, forKey: "calendarWidth") } }
@@ -76,6 +82,8 @@ final class AppPreferences {
         assistantWidth = min(520, max(360, defaults.object(forKey: "assistantWidth") as? Double ?? 420))
         assistantDefaultFolder = defaults.string(forKey: "assistantDefaultFolder") ?? "inbox"
         assistantUseCurrentFolder = defaults.object(forKey: "assistantUseCurrentFolder") as? Bool ?? true
+        assistantAutomaticallyAttachContext = defaults.object(forKey: "assistantAutomaticallyAttachContext") as? Bool ?? true
+        assistantFollowsWorkspaceFolder = defaults.bool(forKey: "assistantFollowsWorkspaceFolder")
         assistantDuration = min(1440, max(5, defaults.object(forKey: "assistantDuration") as? Int ?? 60))
         assistantReminder = defaults.object(forKey: "assistantReminder") as? Int ?? -1
         let width = defaults.double(forKey: "calendarWidth")

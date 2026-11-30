@@ -93,9 +93,13 @@ extension AssistantService {
     }
 
     // Просмотр черновиков и выбор папки выполняются по данным текущего чата.
-    func handleDraftCommand(_ input: String, context: AssistantContext) -> Bool {
+    func handleDraftCommand(_ input: String, context: AssistantContext, folderID: UUID?) -> Bool {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let index = currentIndex, var thread = current else { return false }
+        if folderID != nil,
+           !AssistantIntentPolicy.matches(text, #"\b(?:черновик[а-я]*|чат[а-я]*|drafts?|chat)\b"#) {
+            return false
+        }
         let show = AssistantIntentPolicy.matches(text,
             #"^(?:покажи(?:те)?\s+(?:все\s+)?(?:задачи|черновики)(?:\s+(?:этого\s+)?чата)?(?:\s+снова)?|show\s+(?:(?:all|the)\s+)?(?:tasks|drafts)(?:\s+in\s+this\s+chat)?(?:\s+again)?)[.!?]?$"#)
         let taskIndexes = thread.actions.indices.filter {
@@ -145,7 +149,7 @@ extension AssistantService {
 
     func sendCloud(_ input: String, context: AssistantContext, visibility: AssistantModelVisibility, tasks: TaskService?,
                    calendar: CalendarService? = nil, visibleCalendarIDs: Set<String>? = nil,
-                   notes: NoteStore? = nil) {
+                   notes: NoteStore? = nil, folderID: UUID? = nil) {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !generating, !applying, !storageFailed,
               let i = currentIndex, current?.usesCloudModel == true, let settings = current?.cloud else { return }
@@ -165,6 +169,8 @@ extension AssistantService {
         let tools = supportsCloudProposals
         do {
             var context = context
+            let chatFolder = Self.applyChatFolder(tools ? folderID : nil, to: &context)
+            let folderName = chatFolder?.name
             if lastCloudMessageIsCurrent, archive.threads[i].messages.last?.questions.isEmpty == false,
                let previous = archive.threads[i].clarificationContext {
                 context.now = previous.now
@@ -177,7 +183,13 @@ extension AssistantService {
                 }
                 note = AssistantAttachedNote(selected)
             } else { note = nil }
-            var requestedTask = note == nil ? context.taskID.flatMap(UUID.init(uuidString:)) : nil
+            var thread = archive.threads[i]
+            let numberedDraft = AssistantIntentPolicy.referencedDraftNumber(text).flatMap { number in
+                thread.numberedTaskDrafts.dropFirst(number - 1).first
+            }.flatMap { draft in
+                [.pending, .failed].contains(draft.status) && (thread.cloud?.draftIDs?.contains(draft.id) ?? true) ? draft : nil
+            }
+            var requestedTask = note == nil && numberedDraft == nil ? context.taskID.flatMap(UUID.init(uuidString:)) : nil
             var modelInput = text
             if note == nil, tools, let tasks {
                 if lastCloudMessageIsCurrent, let previous = archive.threads[i].messages.last,
@@ -186,7 +198,7 @@ extension AssistantService {
                    lookup.taskIDs.indices.contains(index) {
                     requestedTask = lookup.taskIDs[index]
                     modelInput = lookup.request
-                } else if let query = AssistantIntentPolicy.savedTaskQuery(text) {
+                } else if folderName == nil, let query = AssistantIntentPolicy.savedTaskQuery(text) {
                     let matches = try tasks.assistantTasks(matching: query)
                     if matches.count != 1 {
                         let options = matches.enumerated().map { index, task in
@@ -204,12 +216,7 @@ extension AssistantService {
                     requestedTask = matches.first?.id
                 }
             }
-            var thread = archive.threads[i]
-            let numberedDraft = AssistantIntentPolicy.referencedDraftNumber(text).flatMap { number in
-                thread.numberedTaskDrafts.dropFirst(number - 1).first
-            }
-            if note == nil, tools, requestedTask == nil, let numberedDraft, [.pending, .failed].contains(numberedDraft.status),
-               thread.cloud?.draftIDs?.contains(numberedDraft.id) ?? true {
+            if note == nil, tools, requestedTask == nil, let numberedDraft {
                 thread.focusedDraftID = numberedDraft.id
                 thread.activeTextEditID = nil
             }
@@ -231,14 +238,18 @@ extension AssistantService {
             let previousNoteProposal = thread.noteProposal.flatMap { proposal in
                 proposal.noteID == note?.id && !proposal.applied ? proposal.body : nil
             }
-            let request: AssistantCloudRequest
-            if let profile, let model = gatewayModel {
-                request = try AssistantCloudRequest(thread: thread, text: modelInput, context: context, edit: edit,
-                                                    modelID: model.id, effort: cloudEffort, gateway: profile.gateway, supportsTools: tools, note: note?.context, previousNoteProposal: previousNoteProposal)
+            let modelID: String
+            let effort: String?
+            if profile != nil, let model = gatewayModel {
+                modelID = model.id
+                effort = cloudEffort
             } else if settings.gateway == nil, let model = cloudModel {
-                request = try AssistantCloudRequest(thread: thread, text: modelInput, context: context, edit: edit,
-                                                    model: model, effort: cloudEffort, note: note?.context, previousNoteProposal: previousNoteProposal)
+                modelID = model.slug
+                effort = cloudEffort.flatMap { model.efforts.contains($0) ? $0 : nil }
             } else { return }
+            let request = try AssistantCloudRequest(thread: thread, text: modelInput, context: context, edit: edit,
+                modelID: modelID, effort: effort, gateway: profile?.gateway, supportsTools: tools,
+                note: note?.context, previousNoteProposal: previousNoteProposal, folderName: folderName)
             let previous = archive
             archive.threads[i] = thread
             if profile == nil { archive.threads[i].cloud?.accountID = settings.accountID ?? accountID }
@@ -265,21 +276,53 @@ extension AssistantService {
                         guard let self, requestID == token, !Task.isCancelled else { return }
                         replyPreview.append(delta)
                     }
-                    let completion: AssistantCloudCompletion
-                    if let profile {
-                        completion = try await gateways.http.reply(request.body, profile: profile, tools: tools, preview: preview)
-                    } else if let accountID {
-                        completion = try await cloud.respond(body: request.body, accountID: accountID, onText: preview)
-                    } else { return }
+                    func complete(_ request: AssistantCloudRequest, tools: Bool, showsPreview: Bool) async throws -> AssistantCloudCompletion {
+                        let silent: @MainActor @Sendable (String) -> Void = { _ in }
+                        let callback = showsPreview ? preview : silent
+                        if let profile {
+                            return try await gateways.http.reply(request.body, profile: profile, tools: tools, preview: callback)
+                        }
+                        guard let accountID else { throw AssistantCloudStream.invalid }
+                        return try await cloud.respond(body: request.body, accountID: accountID, onText: callback)
+                    }
+                    let completion = try await complete(request, tools: tools, showsPreview: true)
                     try Task.checkCancellation()
                     guard requestID == token, let index = archive.threads.firstIndex(where: { $0.id == threadID }) else { return }
                     let updated: AssistantThread
-                    if let operation = completion.response.calendarRequest, tools, let calendar {
+                    if let operation = completion.response.folderRequest {
+                        guard let folderID, folderName != nil, let tasks, let notes else {
+                            throw AssistantFailure(message: "Прикреплённая папка недоступна.")
+                        }
+                        replyPreview.reset()
+                        let snapshot = try tasks.assistantFolderSnapshot(id: folderID, notes: notes, language: context.language)
+                        let output: (response: AssistantResponse, usage: [AssistantCloudUsage])
+                        if operation.requiresAnalysis {
+                            output = try await snapshot.analyze { material, stage, showsPreview in
+                                let proposesTasks = operation == .proposeTasks && showsPreview
+                                let pass = try AssistantCloudRequest(thread: thread, text: submittedText, context: context,
+                                    edit: nil, modelID: modelID, effort: effort, gateway: profile?.gateway, supportsTools: proposesTasks,
+                                    folderMaterial: (material, stage))
+                                let answer = try await complete(pass, tools: proposesTasks, showsPreview: showsPreview)
+                                guard !answer.response.message.isEmpty || (proposesTasks &&
+                                    (answer.response.actions?.isEmpty == false || answer.response.questions?.isEmpty == false)) else {
+                                    throw AssistantCloudStream.invalid
+                                }
+                                return answer
+                            }
+                        } else { output = (.init(message: snapshot.text(for: operation)), []) }
+                        try Task.checkCancellation()
+                        guard requestID == token, archive.threads.indices.contains(index),
+                              archive.threads[index].id == threadID else { return }
+                        updated = try Self.folderReply(output.response, operation: operation, snapshot: snapshot,
+                            to: archive.threads[index], text: submittedText, context: localContext,
+                            routingUsage: completion.usage, analysisUsage: output.usage)
+                    } else if let operation = completion.response.calendarRequest, tools, let calendar {
                         updated = Self.calendarReply(operation, to: archive.threads[index],
                             context: context, calendar: calendar, visibleIDs: visibleCalendarIDs, usage: completion.usage)
                     } else {
                         updated = try Self.cloudReply(completion.response, to: archive.threads[index], drafts: request.drafts,
-                                                          text: submittedText, context: localContext, edit: edit, usage: completion.usage, note: tools ? note : nil)
+                            text: submittedText, context: localContext, edit: edit, usage: completion.usage,
+                            note: tools ? note : nil, chatFolderID: chatFolder?.id)
                     }
                     let previous = archive.threads[index]
                     archive.threads[index] = updated
@@ -295,10 +338,26 @@ extension AssistantService {
         } catch { self.error = error.localizedDescription }
     }
 
+    static func folderReply(_ reply: AssistantResponse, operation: AssistantFolderOperation, snapshot: AssistantFolderSnapshot,
+                            to original: AssistantThread, text: String, context: AssistantContext,
+                            routingUsage: AssistantCloudUsage, analysisUsage: [AssistantCloudUsage]) throws -> AssistantThread {
+        if operation == .proposeTasks, reply.actions?.isEmpty == false || reply.questions?.isEmpty == false {
+            let proposal = AssistantResponse(message: reply.message, questions: reply.questions, actions: reply.actions)
+            return try cloudReply(proposal, to: original, drafts: [:], text: text, context: context, edit: nil,
+                                  usage: routingUsage, chatFolderID: snapshot.id.uuidString, folderUsage: analysisUsage)
+        }
+        var thread = original
+        let result = snapshot.result(for: operation.requiresAnalysis ? .analyze : operation)
+        thread.messages.append(.init(role: .assistant, text: reply.message, cloudUsage: routingUsage,
+                                     folderUsage: analysisUsage, folderResult: result))
+        return thread
+    }
+
     /// Ответ меняет только историю и карточки. Сохранение в библиотеку остаётся отдельным действием пользователя.
     static func cloudReply(_ reply: AssistantResponse, to original: AssistantThread, drafts: [String: UUID],
                            text: String, context: AssistantContext, edit: AssistantTextEdit?, usage: AssistantCloudUsage? = nil,
-                           note: AssistantAttachedNote? = nil) throws -> AssistantThread {
+                           note: AssistantAttachedNote? = nil, chatFolderID: String? = nil,
+                           folderUsage: [AssistantCloudUsage]? = nil) throws -> AssistantThread {
         var thread = original
         var message = reply.message
         var resultActionIDs: [UUID] = []
@@ -308,7 +367,8 @@ extension AssistantService {
         if questions.isEmpty {
             let destination = AssistantIntentPolicy.destination(in: text,
                 choices: context.folders.map { ($0.id, $0.name) },
-                replyingToQuestion: thread.messages.dropFirst(thread.cloud?.historyStart ?? 0).dropLast().last?.questions.isEmpty == false)
+                replyingToQuestion: thread.messages.dropFirst(thread.cloud?.historyStart ?? 0).dropLast().last?.questions.isEmpty == false,
+                chatFolderID: chatFolderID == context.defaultFolderID ? chatFolderID : nil)
             if destination.specified && destination.id == nil, reply.actions?.isEmpty == false {
                 questions = [.init(text: context.language == "en" ? "Which folder should I use?" : "В какую папку добавить задачи?",
                                    options: context.folders.map(\.name))]
@@ -365,15 +425,15 @@ extension AssistantService {
                     }
                 } else {
                     message = context.language == "ru"
-                        ? "Приложите открытую задачу или выберите черновик для правки."
-                        : "Attach the open task or choose a draft to edit."
+                        ? "Добавьте открытую задачу в контекст ИИ-чата или выберите черновик для правки."
+                        : "Add the open task to AI chat context or choose a draft to edit."
                 }
             }
         }
         if message.isEmpty {
             message = context.language == "ru" ? "Проверьте предложение в чате." : "Review the proposal in the chat."
         }
-        thread.messages.append(.init(role: .assistant, text: message, questions: questions, cloudUsage: usage,
+        thread.messages.append(.init(role: .assistant, text: message, questions: questions, cloudUsage: usage, folderUsage: folderUsage,
                                      resultActionID: resultActionIDs.count == 1 && resultEditID == nil ? resultActionIDs.first : nil,
                                      resultEditID: resultEditID, resultNoteProposalID: resultNoteProposalID))
         return thread

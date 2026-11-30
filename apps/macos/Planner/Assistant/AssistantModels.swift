@@ -16,6 +16,17 @@ enum AssistantPaths {
 struct AssistantFolder: Codable, Sendable, Identifiable { let id: String; let name: String }
 struct AssistantCalendar: Codable, Sendable, Identifiable { let id: String; let name: String }
 
+struct AssistantAttachmentChoice {
+    let id: UUID
+    let isAttached: Bool
+
+    static func includes(_ id: UUID?, automatically: Bool, choice: Self?) -> Bool {
+        guard let id else { return false }
+        if let choice, choice.id == id { return choice.isAttached }
+        return automatically
+    }
+}
+
 /// Снимок при отправке: переключение окна не меняет уже подготовленное предложение.
 struct AssistantContext: Codable, Sendable {
     var now: Date
@@ -64,6 +75,7 @@ struct AssistantResponse: Codable, Sendable {
     var textEdit: AssistantTextChange? = nil
     var calendarRequest: AssistantCalendarRequest? = nil
     var noteEdit: String? = nil
+    var folderRequest: AssistantFolderOperation? = nil
 }
 enum AssistantActionStatus: String, Codable { case pending, applying, created, failed, needsReview }
 struct AssistantAction: Codable, Identifiable {
@@ -91,6 +103,8 @@ struct AssistantMessage: Codable, Identifiable {
     var questions: [AssistantQuestion] = []
     var createdAt = Date()
     var cloudUsage: AssistantCloudUsage? = nil
+    var folderUsage: [AssistantCloudUsage]? = nil
+    var folderResult: AssistantFolderResult? = nil
     var resultActionID: UUID? = nil
     var resultEditID: UUID? = nil
     var resultNoteProposalID: UUID? = nil
@@ -115,6 +129,8 @@ struct AssistantThread: Codable, Identifiable {
     var createdAt = Date()
     var textEdits: [AssistantTextEdit]? = nil
     var attachedNoteID: UUID? = nil
+    var attachedFolderID: UUID? = nil
+    var usesWorkspaceFolder: Bool? = nil
     var noteProposal: AssistantNoteProposal? = nil
     var activeTextEditID: UUID? = nil
     var focusedDraftID: UUID? = nil

@@ -70,13 +70,70 @@ import XCTest
         XCTAssertTrue(body.waitForExistence(timeout: 5))
         XCTAssertEqual(title.value as? String, "Заметки проекта")
         XCTAssertEqual(body.value as? String, "Первая строка\nВторая строка")
+    }
 
-        app.buttons["toggle-assistant-button"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+    func testChatContextFollowsWorkspaceAndAllowsManualChanges() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["PLANNER_UI_TEST_LIBRARY"] = UUID().uuidString
+        app.launchEnvironment["PLANNER_UI_TEST_CALENDAR"] = "1"
+        app.launchArguments = ["-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU", "-appLanguage", "ru"]
+        app.launch()
+        app.activate()
+
+        let newFolder = app.buttons["new-folder-button"]
+        XCTAssertTrue(newFolder.waitForExistence(timeout: 8))
+        newFolder.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+        let folderName = app.textFields["folder-name-field"]
+        XCTAssertTrue(folderName.waitForExistence(timeout: 5))
+        folderName.typeText("Мои заметки")
+        app.buttons["save-folder-button"].click()
+        let mode = app.descendants(matching: .any).matching(identifier: "notes-mode").firstMatch
+        XCTAssertTrue(mode.waitForExistence(timeout: 5))
+        mode.click()
+        app.buttons["new-task-button"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+        let noteTitle = app.textFields["note-title"]
+        XCTAssertTrue(noteTitle.waitForExistence(timeout: 5))
+        app.typeText("Заметки проекта")
+        XCTAssertEqual(noteTitle.value as? String, "Заметки проекта")
+
+        let assistant = app.buttons["toggle-assistant-button"]
+        app.activate()
+        assistant.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+        let addNoteContext = app.buttons["assistant-add-note-context"]
         let noteContext = app.staticTexts["Заметка · Заметки проекта"].firstMatch
         XCTAssertTrue(noteContext.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Папка: Мои заметки"].exists)
-        app.descendants(matching: .any).matching(identifier: "tasks-mode").firstMatch.click()
+        XCTAssertFalse(addNoteContext.exists)
+        let folder = app.buttons["assistant-attach-folder"]
+        let attachedFolder = app.staticTexts["Папка: Мои заметки"].firstMatch
+        let removeFolder = app.buttons["assistant-remove-folder-context"]
+        XCTAssertTrue(attachedFolder.waitForExistence(timeout: 5))
+        XCTAssertFalse(folder.exists)
+        XCTAssertFalse(app.buttons["assistant-message-context"].exists)
+        removeFolder.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+        XCTAssertTrue(folder.waitForExistence(timeout: 5))
+        XCTAssertEqual(folder.label, "Прикрепить папку")
+        folder.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+        let folderOption = app.buttons["Мои заметки"]
+        XCTAssertTrue(folderOption.waitForExistence(timeout: 5))
+        folderOption.click()
+        XCTAssertTrue(attachedFolder.waitForExistence(timeout: 5))
+        XCTAssertFalse(folder.exists)
+        removeFolder.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+        XCTAssertTrue(folder.waitForExistence(timeout: 5))
+        XCTAssertTrue(noteContext.exists)
+        app.buttons["assistant-remove-note-context"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+        XCTAssertTrue(addNoteContext.waitForExistence(timeout: 5))
+        XCTAssertEqual(addNoteContext.label, "Работать с заметкой в чате")
         XCTAssertFalse(noteContext.exists)
+        addNoteContext.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+        XCTAssertTrue(noteContext.waitForExistence(timeout: 5))
+        app.descendants(matching: .any).matching(identifier: "tasks-mode").firstMatch.click()
+        XCTAssertTrue(noteContext.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(addNoteContext.exists)
+        mode.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+        XCTAssertTrue(noteContext.waitForExistence(timeout: 5))
+        XCTAssertEqual(folder.label, "Прикрепить папку")
     }
 
     func testCreatedTaskAndNoteAreFullyVisibleAfterScrolling() {

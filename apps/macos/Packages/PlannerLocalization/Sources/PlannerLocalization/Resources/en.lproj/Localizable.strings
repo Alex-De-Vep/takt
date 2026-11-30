@@ -289,15 +289,17 @@
 
 "Открыть" = "Open";
 
-"Использовать папку" = "Use folder";
-"Использовать задачу" = "Use task";
-"Использовать заметку" = "Use note";
 "Заметка" = "Note";
 "Запрос с заметкой слишком большой. Сократите текст или уберите заметку." = "The request with the note is too large. Shorten the text or remove the note.";
 
 "Использовать выбранную задачу" = "Use the selected task";
 
-"Контекст сообщения" = "Message context";
+"Контекст ИИ-чата" = "AI chat context";
+"Автоматически добавлять контекст ИИ-чата" = "Automatically add AI chat context";
+"Добавляет открытую задачу или заметку и текущую пользовательскую папку. Контекст можно убрать перед отправкой." = "Adds the open task or note and the current custom folder. You can remove context before sending.";
+"Следовать за открытой папкой" = "Follow the open folder";
+"При переходе в другую пользовательскую папку чат переключится на неё. Ручной выбор действует до смены папки." = "The chat follows you when you open another custom folder. A manual selection applies until you switch folders.";
+"Убрать из контекста" = "Remove from context";
 
 "Завершите изменение карточки кнопкой «Готово» или «Отмена»." = "Finish editing the card with Done or Cancel.";
 
@@ -355,7 +357,8 @@
 "Облачный диалог" = "Cloud chat";
 "Готовлю ответ…" = "Preparing an answer…";
 "Задайте вопрос, подготовьте задачи с подзадачами или приложите задачу для правки." = "Ask a question, draft tasks with subtasks, or attach a task to revise it.";
-"Приложить открытую задачу" = "Attach the open task";
+"Работать с задачей в чате" = "Work on this task in chat";
+"Работать с заметкой в чате" = "Work on this note in chat";
 "Данные запроса отправляются в OpenAI" = "Request data is sent to OpenAI";
 "Используется план ChatGPT" = "Using ChatGPT plan";
 "Лимиты" = "Manage usage";
@@ -861,3 +864,12 @@
 "Выберите цвет ярлыка." = "Choose a label color.";
 "Этот ярлык недоступен в текущей папке." = "This label is unavailable in the current folder.";
 "Не удалось открыть локальные ярлыки." = "Could not open the local labels.";
+
+"Прикрепить папку" = "Attach folder";
+"Папка: %@" = "Folder: %@";
+"Текущая папка" = "Current folder";
+"Прикреплённая папка недоступна." = "The attached folder is unavailable.";
+"Не удалось прочитать заметки папки." = "Couldn’t read the notes in the folder.";
+"Задач: %d · Заметок: %d" = "Tasks: %d · Notes: %d";
+"Заметка сохранена" = "Note saved";
+"Сохранить как заметку" = "Save as a note";

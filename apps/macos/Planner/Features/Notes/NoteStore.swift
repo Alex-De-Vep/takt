@@ -145,6 +145,20 @@ final class NoteStore {
         return note.id
     }
 
+    func createFolderResult(id: UUID, folder: String, title: String, body: String) throws {
+        guard flush() else { throw BackupError.unsavedChanges }
+        // The message ID is stable across retries and covers a failed save of the chat history.
+        if let existing = notes.first(where: { $0.id == id }) {
+            guard existing.deletedAt == nil && !existing.isPurged else { throw AssistantFailure(message: "Заметка недоступна.") }
+            return
+        }
+        var note = PlannerNote(id: id, title: title, folder: folder)
+        if awaitingCloudNoteFormat || sharedFormatLimit != nil { note.richText = SharedNoteText(spans: []) }
+        try setBody(NSAttributedString(string: body, attributes: PlannerNote.bodyAttributes), in: &note)
+        try save([note] + notes)
+        syncQueued?()
+    }
+
     func edit(_ id: UUID, content: NSAttributedString) {
         guard !unreadable, notes.contains(where: { $0.id == id && $0.deletedAt == nil }) else { return }
         pending[id] = NSAttributedString(attributedString: content)

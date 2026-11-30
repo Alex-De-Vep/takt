@@ -21,10 +21,6 @@ enum AssistantIntentPolicy {
             (0..<match.numberOfRanges).map { match.range(at: $0).location == NSNotFound ? "" : ns.substring(with: match.range(at: $0)) }
         }
     }
-    static func referencesOpenTask(_ text: String) -> Bool {
-        matches(text, #"(?:эт[уаой]{1,2}|открыт[а-я]*|выбран[а-я]*)\s+задач|(?:this|current|open|selected)\s+task"#)
-    }
-
     // Номер из карточки сохраняет цель и для реплик без изменений.
     static func referencedDraftNumber(_ text: String) -> Int? {
         let references = groups(text, pattern: #"(?<!\w)(?:[#№]\s*|(?:задач[а-я]*|черновик[а-я]*|task|draft)\s+(?:номер\s+|number\s+)?)([1-9][0-9]*)(?!\w)"#)
@@ -46,12 +42,17 @@ enum AssistantIntentPolicy {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    static func destination(in text: String, choices: [(id: String, name: String)], replyingToQuestion: Bool = false) -> Destination {
+    static func destination(in text: String, choices: [(id: String, name: String)], replyingToQuestion: Bool = false,
+                            chatFolderID: String? = nil) -> Destination {
         let exact = choices.filter { folded($0.name) == folded(text.trimmingCharacters(in: .whitespacesAndNewlines)) }
         if replyingToQuestion, exact.count == 1 { return Destination(specified: true, id: exact[0].id, name: exact[0].name) }
         let noun = "(?:папк[а-я]*|folder)"
         let marker = "(?:(?:\\b(?:в|во|in|into|to)\\s+(?:the\\s+)?" + noun + "|(?:^|[,;])\\s*" + noun + ")\\s*:?[ ]*)(?:[«\"“]([^»\"”]+)[»\"”]|([^,.;\\n]+))"
-        let found = groups(text, pattern: marker)
+        let found = groups(text, pattern: marker).filter { match in
+            guard chatFolderID != nil, match[1].isEmpty else { return true }
+            let capture = match[2].trimmingCharacters(in: .whitespacesAndNewlines)
+            return !capture.isEmpty && !matches(capture, #"^(?:и|а|затем|and|then)\b"#)
+        }
         // Несколько назначений обрабатываются по отдельным фразам, а не одним общим выбором.
         guard found.count == 1, let match = found.first else { return Destination(specified: !found.isEmpty) }
         let quoted = !match[1].isEmpty
@@ -64,6 +65,9 @@ enum AssistantIntentPolicy {
         if let longest = candidates.first {
             let equallyNamed = candidates.filter { folded($0.name) == folded(longest.name) }
             return Destination(specified: true, id: equallyNamed.count == 1 ? longest.id : nil, name: longest.name)
+        }
+        if let chatFolderID, !quoted, matches(capture, #"^(?:чата|разговора|for this chat)\b"#) {
+            return Destination(specified: true, id: chatFolderID)
         }
         let end = capture.range(of: "\\s+(?:задач[а-я]*|без|со\\s+сроком|without|with|no\\s+due)\\b", options: [.regularExpression, .caseInsensitive])?.lowerBound ?? capture.endIndex
         return Destination(specified: true, name: String(capture[..<end]).trimmingCharacters(in: .whitespacesAndNewlines))

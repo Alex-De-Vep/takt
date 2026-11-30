@@ -91,6 +91,19 @@ struct AssistantSettingsSection: View {
             }
         }
 
+        Section(strings["Контекст ИИ-чата"]) {
+            Toggle(strings["Автоматически добавлять контекст ИИ-чата"], isOn: $preferences.assistantAutomaticallyAttachContext)
+                .tint(PlannerStyle.settingsControlTint)
+            Text(strings["Добавляет открытую задачу или заметку и текущую пользовательскую папку. Контекст можно убрать перед отправкой."])
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Toggle(strings["Следовать за открытой папкой"], isOn: $preferences.assistantFollowsWorkspaceFolder)
+                .tint(PlannerStyle.settingsControlTint)
+            Text(strings["При переходе в другую пользовательскую папку чат переключится на неё. Ручной выбор действует до смены папки."])
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+
         Section(strings["Помощник"]) {
             Toggle(strings["Добавлять в текущую папку"], isOn: $preferences.assistantUseCurrentFolder)
                 .tint(PlannerStyle.settingsControlTint)

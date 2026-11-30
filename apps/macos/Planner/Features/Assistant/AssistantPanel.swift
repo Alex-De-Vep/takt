@@ -16,9 +16,10 @@ struct AssistantPanel: View {
     let workspaceFolder: TaskFilter?
     private var notes: NoteStore { taskService.notes }
     let openEvent: (CalendarEvent) -> Void
-    @State private var useFolder = true
-    @State private var useNote = true
-    @State private var cloudTaskID: UUID?
+    @State private var showingFolderPicker = false
+    @State private var chatFolderOverride: AssistantChatFolderOverride?
+    @State private var noteAttachment: AssistantAttachmentChoice?
+    @State private var taskAttachment: AssistantAttachmentChoice?
     @State private var editing: AssistantAction?
     @State private var showDrafts = false
     @State private var showClear = false
@@ -34,15 +35,34 @@ struct AssistantPanel: View {
     private var hasSelectedModel: Bool { service.selectedChatModelID(in: preferences.assistantModelVisibility) != nil }
     private var canSend: Bool { service.canSendCloud(using: preferences.assistantModelVisibility) }
     private var canPropose: Bool { hasSelectedModel && service.supportsCloudProposals }
-    private var taskIsAttached: Bool { canPropose && selectedTask?.id == cloudTaskID && cloudTaskID != nil }
+    private var taskIsAttached: Bool {
+        let edit = service.activeTextEdit
+        let canUseOpenTask = service.current?.focusedDraft == nil
+            && (edit == nil || (edit?.target == .savedTask && edit?.before.id == selectedTask?.id))
+        return canPropose && AssistantAttachmentChoice.includes(selectedTask?.id,
+            automatically: preferences.assistantAutomaticallyAttachContext && canUseOpenTask, choice: taskAttachment)
+    }
     private var draftActions: [AssistantAction] { service.current?.visibleActions ?? [] }
     private var actionsBusy: Bool { service.generating || service.applying || service.storageFailed || editing != nil }
     private var pendingEdits: [AssistantTextEdit] {
         (service.current?.textEdits ?? []).filter { $0.hasChanges && $0.status == .pending }
     }
-    private var attachedWorkspaceNote: PlannerNote? { useNote ? openNote : nil }
+    private var attachedWorkspaceNote: PlannerNote? {
+        AssistantAttachmentChoice.includes(openNote?.id,
+            automatically: preferences.assistantAutomaticallyAttachContext, choice: noteAttachment) ? openNote : nil
+    }
+    private var chatFolderSelection: AssistantChatFolderSelection {
+        service.current?.chatFolderSelection(automatically: preferences.assistantAutomaticallyAttachContext,
+            followsWorkspace: preferences.assistantFollowsWorkspaceFolder,
+            workspaceFolder: workspaceFolder, override: chatFolderOverride) ?? .none
+    }
+    private var chatFolderID: UUID? { chatFolderSelection.folderID(in: workspaceFolder) }
+    private var attachedFolder: TaskFolder? {
+        guard let id = chatFolderID else { return nil }
+        return folders.first { $0.id == id && !$0.isDeleted }
+    }
     private var attachedWorkspaceFolder: TaskFilter? {
-        useFolder && (openNote != nil || preferences.assistantUseCurrentFolder) ? workspaceFolder : nil
+        openNote != nil || preferences.assistantUseCurrentFolder ? workspaceFolder : nil
     }
 
     private var context: AssistantContext {
@@ -60,12 +80,24 @@ struct AssistantPanel: View {
             taskID: taskIsAttached ? selectedTask?.id.uuidString : nil, taskTitle: taskIsAttached ? selectedTask?.displayTitle(using: strings) : nil,
             durationMinutes: preferences.assistantDuration, reminderMinutes: preferences.assistantReminder < 0 ? nil : preferences.assistantReminder)
     }
-    var body: some View {
+    private var panelContent: some View {
         VStack(spacing: 0) {
             conversationHeader
             conversation
             if hasConnectedProvider { modelFooter }
         }
+        .onChange(of: workspaceFolder) {
+            chatFolderOverride = nil
+            if preferences.assistantFollowsWorkspaceFolder { showingFolderPicker = false }
+        }
+        .onChange(of: preferences.assistantFollowsWorkspaceFolder) {
+            chatFolderOverride = nil
+            showingFolderPicker = false
+        }
+    }
+
+    var body: some View {
+        panelContent
         .background(Color.clear)
         .tint(PlannerStyle.assistantAccent)
         .sheet(item: $editing) { action in
@@ -77,24 +109,22 @@ struct AssistantPanel: View {
         }
         .onAppear(perform: prepareConversation)
         .onChange(of: preferences.rightPanel) {
-            if preferences.rightPanel == .assistant { restoreNoteContext() }
+            if preferences.rightPanel != .assistant { showingFolderPicker = false }
             prepareConversation()
         }
-        .onChange(of: openNote?.id) { restoreNoteContext() }
+        .onChange(of: openNote?.id) { noteAttachment = nil }
         .onChange(of: service.archive.currentID) {
-            editing = nil; cloudTaskID = nil; showDrafts = false
-            restoreNoteContext()
+            editing = nil; taskAttachment = nil; noteAttachment = nil
+            showDrafts = false; showingFolderPicker = false; chatFolderOverride = nil
             prepareConversation()
         }
-        .onChange(of: selectedTask?.id) { cloudTaskID = nil }
-        .onChange(of: service.current?.focusedDraftID) { if service.current?.focusedDraftID != nil { cloudTaskID = nil } }
-        .onChange(of: isCloud) { cloudTaskID = nil }
-        .onChange(of: service.current?.cloud?.gatewayProfileID) { cloudTaskID = nil }
-        .onChange(of: canPropose) { if !canPropose { cloudTaskID = nil } }
-    }
-    private func restoreNoteContext() {
-        useNote = true
-        if openNote != nil { useFolder = true }
+        .onChange(of: selectedTask?.id) { taskAttachment = nil }
+        .onChange(of: service.current?.focusedDraftID) {
+            if service.current?.focusedDraftID != nil, taskAttachment?.isAttached == true { taskAttachment = nil }
+        }
+        .onChange(of: isCloud) { taskAttachment = nil; noteAttachment = nil }
+        .onChange(of: service.current?.cloud?.gatewayProfileID) { taskAttachment = nil; noteAttachment = nil }
+        .onChange(of: canPropose) { if !canPropose, taskAttachment?.isAttached == true { taskAttachment = nil } }
     }
 
     private func openAssistantSettings() {
@@ -169,7 +199,7 @@ struct AssistantPanel: View {
             if service.hasAvailableCloudModel || isCloud {
                 composer
             } else if openNote != nil {
-                VStack(alignment: .leading, spacing: 8) { workspaceContextChips }
+                VStack(alignment: .leading, spacing: 8) { workspaceContextControls }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16).padding(.vertical, 8)
             }
@@ -210,6 +240,7 @@ struct AssistantPanel: View {
                                 }
                             }
                             if latest, message.calendarAccessRequired == true, calendar.access != .full { calendarAccessButton }
+                            if let result = message.folderResult { folderResultActions(result, messageID: message.id) }
                             AssistantCopyMessageButton {
                                 copyText(for: message, body: text)
                             }
@@ -395,21 +426,34 @@ struct AssistantPanel: View {
         }
     }
 
-    @ViewBuilder private var workspaceContextChips: some View {
-        if let folder = attachedWorkspaceFolder {
-            contextChip(strings["Папка"] + ": " + folder.title(in: folders, using: strings)) { useFolder = false }
+    @ViewBuilder private var workspaceContextControls: some View {
+        if chatFolderID != nil {
+            let title = attachedFolder.map { strings.format("Папка: %@", $0.name) }
+                ?? strings["Прикреплённая папка недоступна."]
+            contextChip(title, removeIdentifier: "assistant-remove-folder-context") {
+                selectChatFolder(.none)
+            }
+            .disabled(actionsBusy)
+        } else {
+            chatFolderPicker
         }
         if let note = attachedWorkspaceNote {
-            contextChip(note.displayTitle.isEmpty ? strings["Заметка"] : strings["Заметка"] + " · " + note.displayTitle) {
-                useNote = false
+            contextChip(note.displayTitle.isEmpty ? strings["Заметка"] : strings["Заметка"] + " · " + note.displayTitle,
+                        removeIdentifier: "assistant-remove-note-context") {
+                noteAttachment = .init(id: note.id, isAttached: false)
             }
-            .disabled(service.generating || service.applying)
+            .disabled(actionsBusy)
+        } else if let openNote {
+            addContextButton("Работать с заметкой в чате") {
+                noteAttachment = .init(id: openNote.id, isAttached: true)
+            }
+                .accessibilityIdentifier("assistant-add-note-context")
         }
     }
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
-            workspaceContextChips
+            workspaceContextControls
             taskContextChip
             HStack(alignment: .bottom, spacing: 8) {
                 ZStack(alignment: .topLeading) {
@@ -445,18 +489,31 @@ struct AssistantPanel: View {
                 contextChip(strings["Задача"] + ": " + task.displayTitle(using: strings)) {
                     setCurrentTaskAttached(false)
                 }
-            } else if canPropose, let target = service.activeTextEdit {
-                contextChip(strings[target.target == .savedTask ? "Доработка задачи" : "Черновик задачи"] + ": " + target.before.title) {
-                    service.chooseTextEdit(nil)
+                .disabled(actionsBusy)
+            } else if canPropose {
+                if let target = service.activeTextEdit {
+                    contextChip(strings[target.target == .savedTask ? "Доработка задачи" : "Черновик задачи"] + ": " + target.before.title) {
+                        service.chooseTextEdit(nil)
+                    }
+                } else if let thread = service.current, let draft = thread.focusedDraft, let number = thread.taskDraftNumber(draft.id) {
+                    contextChip("#\(number) · " + draft.proposal.title) { service.clearDraftFocus() }
                 }
-            } else if canPropose, let thread = service.current, let draft = thread.focusedDraft,
-                      let number = thread.taskDraftNumber(draft.id) {
-                contextChip("#\(number) · " + draft.proposal.title) { service.clearDraftFocus() }
-            } else if canPropose, selectedTask != nil {
-                Button { setCurrentTaskAttached(true) } label: { Label(strings["Приложить открытую задачу"], systemImage: "paperclip") }
-                    .buttonStyle(.borderless).font(.caption).disabled(service.generating || service.applying)
+                if selectedTask != nil {
+                    addContextButton("Работать с задачей в чате") { setCurrentTaskAttached(true) }
+                }
             }
         }
+    }
+
+    private func addContextButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(strings[title], systemImage: "plus")
+                .foregroundStyle(PlannerStyle.assistantGradient)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .font(.caption)
+        .disabled(actionsBusy)
     }
 
     private var modelFooter: some View {
@@ -487,45 +544,108 @@ struct AssistantPanel: View {
                 AssistantModelPicker(service: service, preferences: preferences) { openAssistantSettings() }.disabled(editing != nil)
                 if isCloud { AssistantUsageButton(service: service) }
                 Spacer(minLength: 0)
-                if service.hasAvailableCloudModel || isCloud {
-                    Menu {
-                        Toggle(strings["Использовать папку"], isOn: $useFolder)
-                        Toggle(strings["Использовать задачу"], isOn: Binding(
-                            get: { taskIsAttached },
-                            set: { attached in setCurrentTaskAttached(attached) }
-                        ))
-                        .disabled(selectedTask == nil || !canPropose || service.generating || service.applying)
-                        Toggle(strings["Использовать заметку"], isOn: $useNote)
-                            .disabled(openNote == nil || service.generating || service.applying)
-                    } label: {
-                        AssistantMenuLabel { Image(systemName: "scope") }
-                    }
-                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-                    .fixedSize()
-                    .accessibilityLabel(strings["Контекст сообщения"])
-                    .help(strings["Контекст сообщения"])
-                }
             }
         }
         .padding(.horizontal, 16).padding(.bottom, 14)
     }
-    private func setCurrentTaskAttached(_ attached: Bool) {
-        guard !service.generating, !service.applying else { return }
-        if attached {
-            guard canPropose, let selectedTask else { return }
-            cloudTaskID = selectedTask.id
-        } else {
-            // Снимаем и фокус правки этой задачи, чтобы её текст не ушёл со следующим сообщением.
-            if let edit = service.activeTextEdit, edit.target == .savedTask, edit.before.id == cloudTaskID {
-                service.chooseTextEdit(nil)
+    private var chatFolderPicker: some View {
+        let title = strings["Прикрепить папку"]
+        return Button { showingFolderPicker.toggle() } label: {
+            AssistantMenuLabel(expanded: showingFolderPicker) {
+                Label(title, systemImage: "folder")
+                    .lineLimit(1)
             }
-            cloudTaskID = nil
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .font(.caption)
+        .disabled(actionsBusy)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier("assistant-attach-folder")
+        .popover(isPresented: $showingFolderPicker, arrowEdge: .bottom) {
+            let available = folders.filter { !$0.isDeleted }
+            VStack(alignment: .leading, spacing: 4) {
+                chatFolderOption(strings["Текущая папка"], selection: .workspace)
+                chatFolderOption(strings["Без папки"], selection: .none)
+                if !available.isEmpty {
+                    Divider()
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(available) { folder in
+                                chatFolderOption(folder.name, selection: .folder(folder.id))
+                            }
+                        }
+                    }
+                    .frame(height: min(CGFloat(available.count) * 28, 224))
+                }
+            }
+            .padding(12)
+            .frame(width: 240)
         }
     }
 
-    private func contextChip(_ title: String, remove: @escaping () -> Void) -> some View {
-        HStack(spacing: 4) { Text(title).lineLimit(1); Button(action: remove) { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain) }
-            .font(.caption).foregroundStyle(.secondary)
+    private func chatFolderOption(_ title: String, selection: AssistantChatFolderSelection) -> some View {
+        let selected = chatFolderSelection == selection
+        return Button {
+            selectChatFolder(selection)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark").opacity(selected ? 1 : 0).accessibilityHidden(true)
+                Text(title).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+
+    private func selectChatFolder(_ selection: AssistantChatFolderSelection) {
+        guard !actionsBusy, let threadID = service.archive.currentID else { return }
+        if preferences.assistantFollowsWorkspaceFolder {
+            chatFolderOverride = .init(threadID: threadID, workspaceFolder: workspaceFolder, selection: selection)
+        } else if !service.selectChatFolder(selection) {
+            return
+        }
+        showingFolderPicker = false
+    }
+
+    private func folderResultActions(_ result: AssistantFolderResult, messageID: UUID) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(strings.format("Задач: %d · Заметок: %d", result.taskCount, result.noteCount))
+                .font(.caption).foregroundStyle(.secondary)
+            if result.savedNoteID != nil {
+                Label(strings["Заметка сохранена"], systemImage: "checkmark").foregroundStyle(.secondary)
+            } else if result.taskCount + result.noteCount > 0 {
+                Button(strings["Сохранить как заметку"]) { service.saveFolderResult(messageID, notes: notes, folders: folders) }
+                    .tint(PlannerStyle.noteActionTint)
+                    .disabled(actionsBusy)
+            }
+        }
+    }
+
+    private func setCurrentTaskAttached(_ attached: Bool) {
+        guard !actionsBusy, canPropose, let selectedTask else { return }
+        taskAttachment = .init(id: selectedTask.id, isAttached: attached)
+        if !attached {
+            // Снимаем и фокус правки этой задачи, чтобы её текст не ушёл со следующим сообщением.
+            if let edit = service.activeTextEdit, edit.target == .savedTask, edit.before.id == selectedTask.id {
+                service.chooseTextEdit(nil)
+            }
+        }
+    }
+
+    private func contextChip(_ title: String, removeIdentifier: String = "assistant-remove-context",
+                             remove: @escaping () -> Void) -> some View {
+        HStack(spacing: 4) {
+            Text(title).lineLimit(1)
+            Button(action: remove) { Image(systemName: "xmark.circle.fill") }
+                .buttonStyle(.plain)
+                .accessibilityLabel(strings["Убрать из контекста"])
+                .accessibilityIdentifier(removeIdentifier)
+        }
+        .font(.caption).foregroundStyle(.secondary)
     }
     private func send(_ text: String) {
         guard editing == nil, !service.generating, !service.applying, !service.storageFailed,
@@ -534,7 +654,9 @@ struct AssistantPanel: View {
             service.error = "Выберите модель чата перед отправкой сообщения."
             return
         }
-        if service.handleDraftCommand(text, context: context) {
+        let requestContext = context
+        let folderID = canPropose ? chatFolderID : nil
+        if service.handleDraftCommand(text, context: requestContext, folderID: folderID) {
             showDrafts = true
             return
         }
@@ -549,13 +671,8 @@ struct AssistantPanel: View {
         // Для отправки используем контекст текущего окна, в том числе после смены заметки или истории.
         guard service.attachNote(attachedWorkspaceNote?.id) else { return }
         showDrafts = false
-        var requestContext = context
-        if canPropose, let selectedTask, AssistantIntentPolicy.referencesOpenTask(text) {
-            requestContext.taskID = selectedTask.id.uuidString
-            requestContext.taskTitle = selectedTask.title
-        }
         service.sendCloud(text, context: requestContext, visibility: preferences.assistantModelVisibility, tasks: taskService,
-                          calendar: calendar, visibleCalendarIDs: preferences.visibleCalendarIDs, notes: notes)
+                          calendar: calendar, visibleCalendarIDs: preferences.visibleCalendarIDs, notes: notes, folderID: folderID)
     }
 
     private func noteProposalCard(_ suggestion: AssistantNoteProposal) -> some View {
