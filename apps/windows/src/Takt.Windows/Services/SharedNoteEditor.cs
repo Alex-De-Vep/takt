@@ -21,7 +21,8 @@ public sealed class SharedNoteEditor(RichEditBox box)
         var defaults = box.Document.GetDefaultCharacterFormat();
         defaults.Name = "Segoe UI Variable"; defaults.Size = 16; defaults.Bold = FormatEffect.Off; defaults.Italic = FormatEffect.Off; defaults.Underline = UnderlineType.None;
         box.Document.SetDefaultCharacterFormat(defaults);
-        var normalized = NoteText.NormalizeNewlines(note.Text, note.RichText!);
+        string preview = note.IsLegacyRichText ? note.Text.Replace("\uFFFC", "[Attachment]") : note.Text;
+        var normalized = NoteText.NormalizeNewlines(preview, note.RichText?.ForDisplay() ?? SharedNoteText.Empty);
         string text = normalized.Item1; var rich = normalized.Item2;
         box.Document.SetText(TextSetOptions.None, text.Replace('\n', '\r'));
         var whole = box.Document.GetRange(0, text.Length);

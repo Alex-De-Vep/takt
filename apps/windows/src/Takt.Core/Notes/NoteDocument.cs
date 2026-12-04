@@ -17,7 +17,18 @@ public sealed record SharedNoteText([property: JsonRequired] int Version, [prope
     public const int CurrentVersion = 1;
     public const int ImageLimit = 2 * 1024 * 1024;
     public static SharedNoteText Empty => new(CurrentVersion, []);
-    public void Validate(string text)
+    [JsonIgnore] public bool HasUnsupportedHyperlinks => Spans.Any(span => span.Link is { } link && !ValidLink(link));
+
+    public SharedNoteText ForDisplay()
+    {
+        if (!HasUnsupportedHyperlinks) return this;
+        return this with { Spans = Spans.Select(span =>
+            span.Link is { } link && !ValidLink(link) ? span with { Link = null } : span).ToList() };
+    }
+
+    public void Validate(string text) => Validate(text, allowUnsupportedHyperlinks: false);
+
+    internal void Validate(string text, bool allowUnsupportedHyperlinks)
     {
         if (text is null || Version != CurrentVersion || Spans is null || Spans.Count > 4096) throw new InvalidDataException("Unsupported note formatting.");
         bool Boundary(int at) => at == text.Length || !char.IsLowSurrogate(text[at]);
@@ -25,8 +36,13 @@ public sealed record SharedNoteText([property: JsonRequired] int Version, [prope
         foreach (var span in Spans)
         {
             if (span is null) throw new InvalidDataException("Invalid note formatting range.");
-            if (span.Start < previous || span.End <= span.Start || span.End > text.Length || !Boundary(span.Start) || !Boundary(span.End) ||
-                span.Size is < 8 or > 72 || (span.Link is not null && !ValidLink(span.Link))) throw new InvalidDataException("Invalid note formatting ranges.");
+            if (span.Start < previous || span.End <= span.Start || span.End > text.Length)
+                throw new InvalidDataException("Note formatting ranges overlap, are out of order or exceed the text.");
+            if (!Boundary(span.Start) || !Boundary(span.End))
+                throw new InvalidDataException("A note formatting range splits a UTF-16 character.");
+            if (span.Size is < 8 or > 72) throw new InvalidDataException("A note uses an unsupported font size.");
+            if (!allowUnsupportedHyperlinks && span.Link is { } link && !ValidLink(link))
+                throw new InvalidDataException("A note uses an invalid or unsupported hyperlink.");
             if (span.Image is { } image)
             {
                 if (span.End - span.Start != 1 || text[span.Start] != '\uFFFC' || image.Length > (ImageLimit + 2) / 3 * 4)
@@ -51,7 +67,9 @@ public sealed record SharedNoteText([property: JsonRequired] int Version, [prope
                 char.IsLowSurrogate(text[i]) && (i == 0 || !char.IsHighSurrogate(text[i - 1]))) throw new InvalidDataException("Invalid Unicode note text.");
     }
     public static bool ValidLink(string link) => Encoding.UTF8.GetByteCount(link) <= 2048 && !link.Any(c => char.IsControl(c) || char.IsWhiteSpace(c) || c is '\"' or '\\' or '<' or '>') &&
-        Uri.TryCreate(link, UriKind.Absolute, out var uri) && (uri.Scheme is "http" or "https" && uri.Host.Length > 0 || uri.Scheme == "mailto" && uri.AbsolutePath.Length > 0);
+        Uri.TryCreate(link, UriKind.Absolute, out var uri) && (uri.Scheme is "http" or "https" && uri.Host.Length > 0 ||
+            // .NET parses the domain of a mailto recipient as a host and leaves the path empty.
+            uri.Scheme == "mailto" && (uri.Host.Length > 0 || uri.AbsolutePath.Length > 0 || uri.Query.Length > 1));
     public static (int Width, int Height) ValidatePng(byte[] data)
     {
         byte[] signature = [137, 80, 78, 71, 13, 10, 26, 10];
@@ -66,10 +84,12 @@ public sealed record SharedNoteText([property: JsonRequired] int Version, [prope
 public sealed record NoteDocument([property: JsonRequired] string Id, [property: JsonRequired] string Folder,
     [property: JsonRequired] string Title, [property: JsonRequired] string Text, [property: JsonRequired] string Document,
     [property: JsonRequired] bool Pinned, [property: JsonRequired] double CreatedAt, [property: JsonRequired] double UpdatedAt,
-    double? DeletedAt = null, [property: JsonRequired] SharedNoteText? RichText = null, bool? Purged = null)
+    double? DeletedAt = null, SharedNoteText? RichText = null, bool? Purged = null)
 {
     [JsonExtensionData] public Dictionary<string, JsonElement>? AdditionalFields { get; init; }
     [JsonIgnore] public bool IsPurged => Purged == true;
+    [JsonIgnore] public bool IsLegacyRichText => RichText is null && Document is { Length: > 0 };
+    [JsonIgnore] public bool IsBodyReadOnly => IsLegacyRichText || RichText?.HasUnsupportedHyperlinks == true;
     public bool Expired(double now) => DeletedAt is { } deleted && now - deleted >= 30 * 24 * 60 * 60;
     public static double Now => (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - 978307200000L) / 1000d;
     public static DateTimeOffset Date(double seconds)
@@ -111,8 +131,27 @@ public static class NoteCodec
         if (bytes.Length is 0 or > MaxBytes) throw new InvalidDataException("Invalid note size.");
         NoteDocument note;
         try { note = JsonSerializer.Deserialize<NoteDocument>(bytes, Wire.Json) ?? throw new InvalidDataException("Invalid note document."); }
-        catch (JsonException error) { throw new InvalidDataException("Invalid shared note document or missing required fields.", error); }
+        catch (JsonException error) { throw new InvalidDataException("Invalid note document or missing required fields.", error); }
         if (!Guid.TryParse(note.Id, out var id) || id.ToString("D") != expectedId.ToLowerInvariant()) throw new InvalidDataException("The note identifier does not match its response.");
+        if (note.RichText is { Spans: { } spans } richText)
+        {
+            // Foundation can accept a raw link but serialize it before URL escaping.
+            List<NoteSpan>? normalized = null;
+            for (int i = 0; i < spans.Count; i++)
+            {
+                if (spans[i] is not { Link: { } link } span || SharedNoteText.ValidLink(link)) continue;
+                string escaped = link.Replace(" ", "%20").Replace("\"", "%22").Replace("<", "%3C").Replace(">", "%3E");
+                if (!SharedNoteText.ValidLink(escaped)) continue;
+                normalized ??= [.. spans];
+                normalized[i] = span with { Link = escaped };
+            }
+            if (normalized is not null) note = note with { RichText = richText with { Spans = normalized } };
+        }
+        else if (note.RichText is null && note.Document == "")
+        {
+            // Legacy plain notes and deletion markers omit richText.
+            note = note with { RichText = SharedNoteText.Empty };
+        }
         Validate(note); return note with { Id = id.ToString("D") };
     }
     public static void Validate(NoteDocument note)
@@ -125,10 +164,20 @@ public static class NoteCodec
         if (note.Folder != "inbox" && (note.FolderId() is not { } folderId || note.Folder != NoteDocument.FolderKey(folderId)))
             throw new InvalidDataException("Invalid shared note folder key.");
         SharedNoteText.ValidateUnicode(note.Title);
-        if (note.Document.Length != 0 || note.RichText is null) throw new InvalidDataException("Only the current shared note format (version 1) is supported.");
-        note.RichText.Validate(note.Text);
         if (note.IsPurged && (note.DeletedAt is null || note.Title.Length != 0 || note.Text.Length != 0 || note.Document.Length != 0 || note.Pinned ||
-            note.RichText?.Spans.Count > 0 || note.AdditionalFields?.ContainsKey("lastVoiceTranscriptID") == true)) throw new InvalidDataException("A purged note must not retain content.");
+            note.RichText?.Spans is { Count: > 0 } || note.AdditionalFields?.ContainsKey("lastVoiceTranscriptID") == true)) throw new InvalidDataException("A purged note must not retain content.");
+        if (note.IsLegacyRichText)
+        {
+            // Keep the Mac document opaque so metadata changes preserve attachments and styles.
+            SharedNoteText.ValidateUnicode(note.Text);
+            if (note.Document.Length > MaxBytes || !System.Buffers.Text.Base64.IsValid(note.Document.AsSpan()))
+                throw new InvalidDataException("Invalid legacy macOS note encoding.");
+            return;
+        }
+        if (note.Document.Length != 0 || note.RichText is null) throw new InvalidDataException("Unsupported combination of note document and formatting.");
+        // Imported links are stored as data. Editors render only ForDisplay() and
+        // keep the body read-only when a native editor cannot round-trip a link.
+        note.RichText.Validate(note.Text, allowUnsupportedHyperlinks: true);
     }
 }
 public sealed record StoredNote(NoteDocument Document, string Digest, string? Revision, string? ConflictOf = null);

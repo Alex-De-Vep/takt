@@ -147,22 +147,27 @@ public sealed partial class NotesWorkspace : UserControl
             NoNoteSelected.Visibility = note is null ? Visibility.Visible : Visibility.Collapsed;
             PinNoteButton.IsEnabled = TrashNoteButton.IsEnabled = note is not null && note.Document.DeletedAt is null;
             RestoreNoteButton.Visibility = note?.Document.DeletedAt is not null ? Visibility.Visible : Visibility.Collapsed;
-            RecordNoteButton.IsEnabled = RecordCallButton.IsEnabled = !IsRecording && note is not null && note.Document.DeletedAt is null;
+            RecordNoteButton.IsEnabled = RecordCallButton.IsEnabled = !IsRecording && note is { Document: { DeletedAt: null, IsBodyReadOnly: false } };
             if (note is null) { AudioClips.ItemsSource = null; return; }
             var document = note.Document; NoteTitle.Text = document.Title;
             NoteFolder.ItemsSource = new[] { new FolderChoice("inbox", "Unfiled") }.Concat(library.Folders.Select(f => new FolderChoice(NoteDocument.FolderKey(f.Id), f.Text("name") ?? "Folder"))).ToList();
             NoteFolder.SelectedValue = document.FolderId() is { } id && library.Folders.Any(f => f.Id == id) ? document.Folder : "inbox";
             PinNoteButton.IsChecked = document.Pinned;
-            NoteUpdated.Text = "Updated " + NoteDocument.Date(document.UpdatedAt).ToLocalTime().ToString("f");
+            NoteUpdated.Text = UpdatedLabel(document);
             NoteBody.IsReadOnly = true;
             await editor.LoadAsync(document);
             NoteTitle.IsReadOnly = document.DeletedAt is not null; NoteFolder.IsEnabled = document.DeletedAt is null;
-            NoteBody.IsReadOnly = document.DeletedAt is not null;
+            NoteBody.IsReadOnly = document.DeletedAt is not null || document.IsBodyReadOnly;
             FormatBar.IsEnabled = !NoteBody.IsReadOnly;
             AudioClips.ItemsSource = audio.List(library.Workspace, document.Id);
         }
         finally { loading = previous; completed.TrySetResult(); presentation = Task.CompletedTask; }
     }
+    private static string UpdatedLabel(NoteDocument note) =>
+        (note.IsLegacyRichText ? "Legacy macOS format · Read-only body · " :
+            note.IsBodyReadOnly ? "Unsupported hyperlink · Read-only body · " : "") +
+        "Updated " + NoteDocument.Date(note.UpdatedAt).ToLocalTime().ToString("f");
+
     private async Task SaveCoreAsync()
     {
         autosave.Stop(); await editingOperation; await presentation;
@@ -176,7 +181,7 @@ public sealed partial class NotesWorkspace : UserControl
             string workspace = library.Workspace;
             var note = original.Document;
             if (note.DeletedAt is not null) throw new InvalidOperationException("Restore the note before editing it.");
-            if (bodyDirty)
+            if (bodyDirty && !note.IsBodyReadOnly)
             {
                 var content = editor.Capture(); note = note with { Text = content.Text, Document = "", RichText = content.RichText };
             }
@@ -201,7 +206,7 @@ public sealed partial class NotesWorkspace : UserControl
             }
             // Do not reload the rich document on autosave: selection, undo history,
             // scroll position and typing attributes must remain intact.
-            NoteUpdated.Text = "Updated " + NoteDocument.Date(saved.Document.UpdatedAt).ToLocalTime().ToString("f");
+            NoteUpdated.Text = UpdatedLabel(saved.Document);
             }
             await RefreshCoreAsync(library); Changed?.Invoke(this, EventArgs.Empty);
         }

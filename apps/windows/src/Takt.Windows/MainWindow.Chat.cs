@@ -208,6 +208,7 @@ public sealed partial class MainWindow
     {
         string title = proposal.Title is null ? original.Title : RequiredTitle(proposal);
         if (proposal.Text is null) return original with { Title = title, UpdatedAt = NoteDocument.Now };
+        if (original.IsBodyReadOnly) throw new InvalidOperationException("This note has a read-only body.");
         string body = PlainProposalText(proposal.Text);
         List<NoteSpan> spans; string text;
         if (mode == "append")

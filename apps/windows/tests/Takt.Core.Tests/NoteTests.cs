@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Takt.Core.Models;
 using Takt.Core.Notes;
 using Takt.Core.Sync;
@@ -154,7 +155,80 @@ public sealed class NoteTests : IAsyncLifetime
             Assert.Equal(firstRevision, Wire.Value(body).GetProperty("baseRevision").GetString()); throw new ApiException(409, "note_conflict");
         }
         await new NoteSync(store).SynchronizeAsync(Scope, NoteCodec.MaxBytes, 1, Request);
-        Assert.Single(await store.PendingAsync(Scope)); Assert.NotNull((await store.ReadAsync(Scope)).Error);
+        Assert.Single(await store.PendingAsync(Scope));
+        Assert.Contains("SHA-256", (await store.ReadAsync(Scope)).Error);
+    }
+    [Fact] public async Task ValidRetryClearsTheFailedDownloadReason()
+    {
+        var note = Note();
+        var bytes = NoteCodec.Encode(note);
+        string revision = NoteCodec.Digest(bytes);
+        bool invalidDownload = true;
+        Task<JsonElement> Request(string path, object? body, CancellationToken ct)
+        {
+            if (path == "/v1/notes") return Task.FromResult(Wire.Value(new NoteIndex([new(note.Id, revision)])));
+            return Task.FromResult(Wire.Value(new NoteDownload(revision, invalidDownload ? "!" : Convert.ToBase64String(bytes))));
+        }
+
+        var sync = new NoteSync(store);
+        await sync.SynchronizeAsync(Scope, NoteCodec.MaxBytes, 1, Request);
+        Assert.Contains("improperly encoded", (await store.ReadAsync(Scope)).Error);
+        Assert.Empty((await store.ReadAsync(Scope)).Notes);
+
+        invalidDownload = false;
+        await sync.SynchronizeAsync(Scope, NoteCodec.MaxBytes, 1, Request);
+        var state = await store.ReadAsync(Scope);
+        Assert.Null(state.Error);
+        Assert.Equal(note.Id, Assert.Single(state.Notes).Document.Id);
+    }
+    [Fact] public async Task MacNotesDownloadWithoutRewritingTheirRevisionOrEnqueuingAnUpload()
+    {
+        const string archive = "b3BhcXVl";
+        var legacy = Note("Mac body\uFFFC") with { RichText = null, Document = archive };
+        var legacyJson = Wire.Value(legacy);
+        Assert.False(legacyJson.TryGetProperty("richText", out _));
+        var shared = Note("😀 Link") with { RichText = new(1, [new(0, 2, Bold: true), new(3, 7, Link: "https://example.org/")]) };
+        var sharedJson = JsonNode.Parse(NoteCodec.Encode(shared))!;
+        sharedJson["richText"]!["spans"]![1]!["link"] = "https://example.org/a b/\"quoted\"?q=<tag>";
+        var downloads = new Dictionary<string, byte[]>
+        {
+            [legacy.Id] = Encoding.UTF8.GetBytes(legacyJson.GetRawText()),
+            [shared.Id] = Encoding.UTF8.GetBytes(sharedJson.ToJsonString()),
+        };
+        Task<JsonElement> Request(string path, object? body, CancellationToken ct)
+        {
+            Assert.Null(body);
+            if (path == "/v1/notes")
+                return Task.FromResult(Wire.Value(new NoteIndex(downloads.Select(pair => new NoteIndexEntry(pair.Key, NoteCodec.Digest(pair.Value))).ToList())));
+            byte[] data = downloads[path.Split('/')[^1]];
+            return Task.FromResult(Wire.Value(new NoteDownload(NoteCodec.Digest(data), Convert.ToBase64String(data))));
+        }
+
+        await new NoteSync(store).SynchronizeAsync(Scope, NoteCodec.MaxBytes, 1, Request);
+        var state = await store.ReadAsync(Scope);
+        Assert.Null(state.Error);
+        Assert.Equal(0, state.Pending);
+        Assert.Equal(2, state.Notes.Count);
+        Assert.All(state.Notes, note =>
+        {
+            Assert.Equal(NoteCodec.Digest(downloads[note.Document.Id]), note.Digest);
+            Assert.Equal(note.Digest, note.Revision);
+        });
+        var linked = state.Notes.Single(n => n.Document.Id == shared.Id).Document;
+        Assert.Equal(shared.Text, linked.Text);
+        Assert.Equal(shared.RichText.Spans[0], linked.RichText!.Spans[0]);
+        Assert.Equal(new NoteSpan(3, 7, Link: "https://example.org/a%20b/%22quoted%22?q=%3Ctag%3E"), linked.RichText.Spans[1]);
+
+        var loaded = state.Notes.Single(n => n.Document.Id == legacy.Id);
+        Assert.True(loaded.Document.IsLegacyRichText);
+        Assert.Equal(legacy.Text, loaded.Document.Text);
+        Assert.Equal(archive, loaded.Document.Document);
+        var pinned = await store.SaveAsync(Scope, loaded.Digest, loaded.Document with { Pinned = true });
+        Assert.Equal(archive, pinned.Document.Document);
+        Assert.Equal(legacy.Text, NoteCodec.Decode(Assert.Single(await store.PendingAsync(Scope)).Bytes, legacy.Id).Text);
+
+        var backup = NoteBackup.Import(NoteBackup.Export(await store.ReadAsync(Scope)), Library.Empty);
+        Assert.Equal(archive, backup.Single(n => n.Id == legacy.Id).Document);
     }
     [Fact] public async Task BackupImportAddsCopiesAndRetainsOriginalSharedFormatting()
     {
@@ -165,6 +239,39 @@ public sealed class NoteTests : IAsyncLifetime
         Assert.Equal(2, notes.Count); Assert.Equal(2, notes.Select(n => n.Document.Id).Distinct().Count());
         Assert.All(notes, n => Assert.True(n.Document.RichText!.Spans.Single().Italic));
         Assert.Throws<InvalidDataException>(() => NoteBackup.Import("{\"formatVersion\":2,\"notes\":[]}", Library.Empty));
+    }
+    [Fact] public async Task ABlockedHyperlinkDoesNotBlockDownloadingOrSavingMetadata()
+    {
+        const string address = "file:///private/report.txt";
+        var note = Note("😀 Document") with
+        {
+            RichText = new(1, [new(0, 2, Bold: true), new(3, 11, Italic: true, Link: address)])
+        };
+        var bytes = NoteCodec.Encode(note);
+        string revision = NoteCodec.Digest(bytes);
+        Task<JsonElement> Request(string path, object? body, CancellationToken ct)
+        {
+            Assert.Null(body);
+            return Task.FromResult(path == "/v1/notes" ? Wire.Value(new NoteIndex([new(note.Id, revision)])) :
+                Wire.Value(new NoteDownload(revision, Convert.ToBase64String(bytes))));
+        }
+
+        await new NoteSync(store).SynchronizeAsync(Scope, NoteCodec.MaxBytes, 1, Request);
+        var state = await store.ReadAsync(Scope);
+        Assert.Null(state.Error);
+        Assert.Equal(0, state.Pending);
+        var received = Assert.Single(state.Notes);
+        Assert.Equal(revision, received.Digest);
+        Assert.True(received.Document.IsBodyReadOnly);
+        Assert.Equal(note.Text, received.Document.Text);
+        Assert.Equal(new NoteSpan(3, 11, Italic: true), received.Document.RichText!.ForDisplay().Spans[1]);
+
+        var pinned = await store.SaveAsync(Scope, received.Digest, received.Document with { Pinned = true });
+        var pending = Assert.Single(await store.PendingAsync(Scope));
+        Assert.Equal(received.Revision, pending.Revision);
+        Assert.Equal(address, NoteCodec.Decode(pending.Bytes, pinned.Document.Id).RichText!.Spans[1].Link);
+        var exported = NoteBackup.Import(NoteBackup.Export(await store.ReadAsync(Scope)), Library.Empty);
+        Assert.Equal(address, Assert.Single(exported).RichText!.Spans[1].Link);
     }
     [Fact] public async Task NoteTransportUsesPutWithoutChangingTaskPostRequests()
     {

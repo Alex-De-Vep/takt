@@ -41,7 +41,7 @@ public sealed class NoteSync(NoteStore store)
                 await store.ReceiveAsync(workspace, id, downloaded.Revision, bytes); remote[id] = downloaded.Revision;
             }
             catch (Exception e) when (e is InvalidDataException or JsonException or FormatException)
-            { errors.Add("One note could not be read. Its local content has not been replaced."); }
+            { errors.Add($"One note could not be read: {FailureReason(e)}"); }
         }
         foreach (var pending in await store.PendingAsync(workspace))
         {
@@ -62,8 +62,19 @@ public sealed class NoteSync(NoteStore store)
             catch (ApiException e) when (e.Code is "note_quota" or "note_format_requires_update" || e.Status == 413)
             { errors.Add(e.Code == "note_quota" ? "Cloud space for notes is full." : "A note cannot be uploaded in this format or size."); }
         }
-        await store.ErrorAsync(workspace, errors.Count == 0 ? null : string.Join(" ", errors.Distinct()));
+        await store.ErrorAsync(workspace, errors.Count == 0 ? null : string.Join("\n", errors.Distinct()));
     }
+
+    internal static string FailureReason(Exception error) => error switch
+    {
+        InvalidDataException invalid => invalid.Message,
+        JsonException => "The server returned a note in an unsupported JSON format.",
+        FormatException => "The server returned improperly encoded note data.",
+        ApiException response => $"The notes request failed (HTTP {response.Status}).",
+        HttpRequestException => "Could not connect to the server for notes.",
+        OperationCanceledException => "The notes request timed out.",
+        _ => "Could not complete note synchronization."
+    };
     public static bool Revision(string? value) => value is { Length: 64 } && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
     private static T Decode<T>(JsonElement data) => data.Deserialize<T>(Wire.Json) ?? throw new InvalidDataException("Invalid note response.");
 }

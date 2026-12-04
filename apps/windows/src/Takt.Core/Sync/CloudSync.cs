@@ -123,10 +123,10 @@ public sealed partial class CloudSync(PlannerStore store, IApiClient api, ICrede
                         (path, body, token) => Authorized<JsonElement>(profile, path, body, token, put: body is not null), ct);
                 }
                 catch (ApiException e) when (e.Status == 401 || e.Status == 429) { throw; }
-                catch (Exception e) when (e is not OperationCanceledException)
+                catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
                 {
                     await notes.ConfigureAsync(profile.Workspace, capabilities?.MaxNoteBytes, capabilities?.MaxNoteFormatVersion ?? 0);
-                    await notes.ErrorAsync(profile.Workspace, "Notes could not sync. Saved notes and local changes have been kept.");
+                    await notes.ErrorAsync(profile.Workspace, NoteSync.FailureReason(e));
                 }
             }
         }

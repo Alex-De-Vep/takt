@@ -36,7 +36,8 @@ public sealed partial class NotesWorkspace
         // Finish cleanup of a device failure before reusing the recorder.
         await StopRecordingAsync();
         await SaveCoreAsync(); if (draft is null) await CreateNoteCoreAsync();
-        if (draft!.Document.DeletedAt is not null) throw new InvalidOperationException("Choose an editable note before recording.");
+        if (draft is not { Document: { DeletedAt: null, IsBodyReadOnly: false } })
+            throw new InvalidOperationException("Choose an editable note before recording.");
         if (call && !await Confirm("Record system audio and microphone?", "This captures sound from all applications on the current Windows output device, plus your microphone. The recording stays on this device until you explicitly send or export it.", "Start recording")) return;
         recordingWorkspace = library.Workspace; recordingNoteId = draft.Document.Id; recordingTitle = draft.Document.Title;
         recorder.Start(audio.NewPath(recordingWorkspace, recordingNoteId), call);
@@ -58,7 +59,7 @@ public sealed partial class NotesWorkspace
         if (draft is not null && library.Workspace == recordingWorkspace && draft.Document.Id == recordingNoteId)
             AudioClips.ItemsSource = audio.List(recordingWorkspace, recordingNoteId!);
         recordingWorkspace = recordingNoteId = recordingTitle = null;
-        RecordNoteButton.IsEnabled = RecordCallButton.IsEnabled = draft is { Document.DeletedAt: null };
+        RecordNoteButton.IsEnabled = RecordCallButton.IsEnabled = draft is { Document: { DeletedAt: null, IsBodyReadOnly: false } };
         RecordingChanged?.Invoke(this, EventArgs.Empty);
         if (recorder.Failure is not null) ShowProblem("Recording stopped", "Windows could not continue capturing audio. Any captured audio has been kept. Check microphone privacy settings and the selected devices.");
     }
@@ -172,6 +173,8 @@ public sealed partial class NotesWorkspace
                 var original = await store.FindAsync(context.Workspace, context.NoteId) ?? throw new InvalidOperationException("The original note no longer exists. The transcript preview is saved.");
                 if (original.Document.IsPurged || original.Document.Expired(NoteDocument.Now) || original.Document.DeletedAt is not null)
                     throw new InvalidOperationException("Restore the original note before appending its transcript. The preview is saved.");
+                if (original.Document.IsBodyReadOnly)
+                    throw new InvalidOperationException("This note has a read-only body. The transcript preview is saved.");
                 NoteCodec.Validate(original.Document);
                 var normalized = NoteText.NormalizeNewlines(original.Document.Text, original.Document.RichText!);
                 string transcript = review.Text.Replace("\r\n", "\n").Replace('\r', '\n');
