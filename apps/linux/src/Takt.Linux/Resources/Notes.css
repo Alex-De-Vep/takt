@@ -1,0 +1,66 @@
+/* Keep the note palette in sync with PlannerStyle.swift. */
+@define-color takt_note_selection_light #7bc8ab;
+@define-color takt_note_selection_dark #397e68;
+@define-color takt_note_control_dark #70bfa2;
+@define-color takt_note_action_light #286d57;
+
+.takt-note-list {
+    background: transparent;
+}
+
+.takt-note-list > row {
+    border-radius: 8px;
+}
+
+.takt-notes .takt-sidebar .navigation-sidebar > row:selected,
+.takt-note-list > row:selected {
+    background-color: @takt_note_selection_light;
+    color: #142a23;
+}
+
+.takt-notes .takt-sidebar .navigation-sidebar > row:selected .dim-label,
+.takt-note-list > row:selected .dim-label,
+.takt-note-list > row:selected .note-accent {
+    color: #142a23;
+    opacity: 1;
+}
+
+.takt-dark.takt-notes .takt-sidebar .navigation-sidebar > row:selected,
+.takt-dark .takt-note-list > row:selected {
+    background-color: @takt_note_selection_dark;
+    color: white;
+}
+
+.takt-dark.takt-notes .takt-sidebar .navigation-sidebar > row:selected .dim-label,
+.takt-dark .takt-note-list > row:selected .dim-label,
+.takt-dark .takt-note-list > row:selected .note-accent {
+    color: white;
+}
+
+.note-accent,
+.note-restore,
+.takt-notes .note-mode-switch > button:checked {
+    color: @takt_note_action_light;
+}
+
+.takt-notes .note-mode-switch > button:checked,
+.note-restore {
+    background-color: alpha(@takt_note_selection_light, 0.26);
+}
+
+.note-drop-target {
+    background-color: @takt_note_selection_light;
+    color: #142a23;
+    border-radius: 6px;
+}
+
+.takt-dark .note-drop-target {
+    background-color: @takt_note_selection_dark;
+    color: white;
+}
+
+.takt-dark .note-accent,
+.takt-dark .note-restore,
+.takt-dark.takt-notes .note-mode-switch > button:checked {
+    color: @takt_note_control_dark;
+}

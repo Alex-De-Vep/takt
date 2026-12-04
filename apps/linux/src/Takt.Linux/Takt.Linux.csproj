@@ -5,8 +5,19 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <Deterministic>true</Deterministic>
-    <Version>0.1.0-preview.1</Version>
+    <Version>0.1.9</Version>
   </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Resources/Welcome.css" LogicalName="Takt.Welcome.css" />
+    <EmbeddedResource Include="Resources/Sidebar.css" LogicalName="Takt.Sidebar.css" />
+    <EmbeddedResource Include="Resources/TaskEditor.css" LogicalName="Takt.TaskEditor.css" />
+    <EmbeddedResource Include="Resources/Notes.css" LogicalName="Takt.Notes.css" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="../../../macos/Planner/Assets.xcassets/AppIcon.appiconset/icon_256x256@1x.png"
+             Link="icons/io.github.alex_de_vep.Takt.png"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../../windows/src/Takt.Core/Takt.Core.csproj" />
     <PackageReference Include="GirCore.Adw-1" Version="0.8.1" />
