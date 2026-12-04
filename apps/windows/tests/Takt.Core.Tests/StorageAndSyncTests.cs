@@ -52,6 +52,42 @@ public sealed class StorageAndSyncTests : IAsyncLifetime
         await store.UseLocalAsync(); Assert.Equal("Personal local task", (await store.ReadAsync()).Tasks.Single().Text("title"));
         await Connect(); Assert.Equal("Account task", (await store.ReadAsync()).Tasks.Single().Text("title"));
     }
+    [Fact] public async Task LoginCopiesLocalTasksOnceWithoutReplacingCloudRecords()
+    {
+        var existing = TaskRules.CreateTask("Local version", "inbox");
+        var folder = TaskRules.CreateFolder("Personal", 0);
+        var task = TaskRules.CreateTask("Copy me", folder.Id);
+        var item = TaskRules.CreateItem(task.Id, "Check me", 0);
+        await store.EditAsync("local", [existing, folder, task, item], 0);
+        var remoteFields = new Dictionary<string, JsonElement>(existing.Fields!) { ["title"] = Wire.Value("Cloud version") };
+        var remote = new Entity(existing.Id, "task", remoteFields, [], Revision: "1");
+        var api = new FakeApi { LoginSnapshot = new(1, TaskRulesTests.LibraryId, "1", true, [remote]) };
+        var sync = new CloudSync(store, api, new FixtureVault());
+
+        await sync.LoginAsync(TaskRulesTests.Profile.Origin, TaskRulesTests.Profile.Email, "fixture-password", true, copyLocalTasks: true);
+        var cloud = await store.ReadAsync();
+        Assert.Equal("Cloud version", cloud.Tasks.Single(entry => entry.Id == existing.Id).Text("title"));
+        Assert.Equal(folder.Id, cloud.Location(cloud.Tasks.Single(entry => entry.Id == task.Id)));
+        Assert.Equal(item.Id, Assert.Single(cloud.Items(task.Id)).Id);
+        Assert.Equal(new[] { folder.Id, task.Id, item.Id }, cloud.Queue.Select(entry => entry.Mutation.EntityId));
+
+        await store.UseLocalAsync();
+        Assert.Equal("Local version", (await store.ReadAsync()).Tasks.Single(entry => entry.Id == existing.Id).Text("title"));
+        await sync.LoginAsync(TaskRulesTests.Profile.Origin, TaskRulesTests.Profile.Email, "fixture-password", true, copyLocalTasks: true);
+        Assert.Equal(3, (await store.ReadAsync()).Queue.Count);
+    }
+    [Fact] public async Task FailedCopyLeavesTheLocalLibraryActiveAndTheOutboxEmpty()
+    {
+        var local = TaskRules.CreateTask("Keep locally", "inbox");
+        await store.EditAsync("local", [local], 0);
+        var invalid = new Edit(Wire.Id(), "task", "create", []);
+        await Assert.ThrowsAsync<ArgumentException>(() => store.ActivateAsync(new(TaskRulesTests.Profile, "sealed-test"),
+            new(1, TaskRulesTests.LibraryId, "0", true, []), [local, invalid]));
+        var library = await store.ReadAsync();
+        Assert.Null(library.Profile);
+        Assert.Equal(local.Id, Assert.Single(library.Tasks).Id);
+        Assert.Empty(await store.BatchAsync(TaskRulesTests.Profile.Workspace));
+    }
     [Fact] public async Task RecoverableRefreshReplaysThePersistedOperationAfterALostResponse()
     {
         await Connect(); var api = new FakeApi { FailRefreshOnce = true };
@@ -88,6 +124,7 @@ public sealed class StorageAndSyncTests : IAsyncLifetime
         public bool FailRefreshOnce { get; set; }
         public bool Revoke { get; init; }
         public bool Recoverable { get; init; } = true;
+        public Snapshot? LoginSnapshot { get; init; }
         public List<string?> RefreshOperations { get; } = [];
         public Task<T> SendAsync<T>(string origin, string path, object? body = null, string? token = null, CancellationToken cancellation = default)
         {
@@ -95,6 +132,9 @@ public sealed class StorageAndSyncTests : IAsyncLifetime
             switch (path)
             {
                 case "/v1/config": response = new Config(1, DateTimeOffset.UtcNow, new(RefreshOperationVersion: Recoverable ? 1 : null)); break;
+                case "/v1/auth/login" when LoginSnapshot is not null: response = new Tokens("fixture-access", "fixture-refresh", 900); break;
+                case "/v1/me" when LoginSnapshot is not null: response = new Account(TaskRulesTests.Profile.Email, TaskRulesTests.LibraryId); break;
+                case "/v1/sync/snapshot" when LoginSnapshot is not null: response = LoginSnapshot; break;
                 case "/v1/auth/refresh":
                     var data = Wire.Value(body); RefreshOperations.Add(data.TryGetProperty("operationId", out var op) ? op.GetString() : null);
                     if (FailRefreshOnce) { FailRefreshOnce = false; throw new IOException("Simulated lost response"); }

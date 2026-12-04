@@ -13,7 +13,8 @@ public interface ICredentialVault
 
 // Serializes all network operations, including refresh-token rotation. Local edits
 // use the store independently, so they remain responsive while a request is pending.
-public sealed partial class CloudSync(PlannerStore store, IApiClient api, ICredentialVault vault, NoteStore? notes = null)
+public sealed partial class CloudSync(PlannerStore store, IApiClient api, ICredentialVault vault, NoteStore? notes = null,
+    string? deviceName = null)
 {
     public const string DefaultOrigin = "https://takt-server.tail037e91.ts.net";
     private readonly SemaphoreSlim network = new(1, 1);
@@ -22,7 +23,8 @@ public sealed partial class CloudSync(PlannerStore store, IApiClient api, ICrede
     private DateTimeOffset retryAfter;
     public bool NotesEnabled { get; set; } = notes is not null;
     public long ClockOffset { get; private set; }
-    public async Task LoginAsync(string address, string email, string password, bool initializeEmpty, IReadOnlyList<Entity>? initialTasks = null, CancellationToken ct = default)
+    public async Task LoginAsync(string address, string email, string password, bool initializeEmpty,
+        IReadOnlyList<Entity>? initialTasks = null, CancellationToken ct = default, bool copyLocalTasks = false)
     {
         await network.WaitAsync(ct);
         try
@@ -31,7 +33,7 @@ public sealed partial class CloudSync(PlannerStore store, IApiClient api, ICrede
             string origin = ApiClient.NormalizeOrigin(address);
             await Configure(origin, ct);
             var tokens = await api.SendAsync<Tokens>(origin, "/v1/auth/login", new
-            { email = email.Trim(), password, deviceId = await store.DeviceIdAsync(), deviceName = Environment.MachineName + " (Windows)" }, cancellation: ct);
+            { email = email.Trim(), password, deviceId = await store.DeviceIdAsync(), deviceName = deviceName ?? Environment.MachineName + " (Windows)" }, cancellation: ct);
             ValidateTokens(tokens);
             var user = await api.SendAsync<Account>(origin, "/v1/me", token: tokens.AccessToken, cancellation: ct);
             if (!Guid.TryParseExact(user.LibraryId, "D", out _)) throw new InvalidDataException("Invalid library identifier.");
@@ -76,7 +78,16 @@ public sealed partial class CloudSync(PlannerStore store, IApiClient api, ICrede
                 snapshot = await api.SendAsync<Snapshot>(origin, "/v1/sync/snapshot", token: tokens.AccessToken, cancellation: ct);
             }
             SyncValidation.Snapshot(snapshot, profile);
-            await store.ActivateAsync(new(profile, vault.Seal(profile.Workspace, tokens.RefreshToken)), snapshot);
+            List<Edit>? localCopies = null;
+            if (copyLocalTasks)
+            {
+                var local = await store.ReadAsync();
+                if (local.Workspace != "local") throw new InvalidOperationException("Switch to the local library before copying its tasks.");
+                localCopies = TaskBackup.Plan(new(1, Wire.Time(), local.Live
+                    .Where(entity => entity.Type is "task" or "folder" or "checklistItem").ToList()), preserveIds: true);
+            }
+            ct.ThrowIfCancellationRequested();
+            await store.ActivateAsync(new(profile, vault.Seal(profile.Workspace, tokens.RefreshToken)), snapshot, localCopies, ClockOffset);
             Remember(profile, tokens);
             if (notes is not null && NotesEnabled) await notes.ConfigureAsync(profile.Workspace, capabilities?.MaxNoteBytes, capabilities?.MaxNoteFormatVersion ?? 0);
         }

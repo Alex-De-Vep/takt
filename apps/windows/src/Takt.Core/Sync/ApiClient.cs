@@ -6,11 +6,12 @@ using Takt.Core.Models;
 
 namespace Takt.Core.Sync;
 
-public sealed class ApiException(int status, string code, long? retryAfter = null) : Exception(code)
+public sealed class ApiException(int status, string code, long? retryAfter = null, int? attemptsRemaining = null) : Exception(code)
 {
     public int Status { get; } = status;
     public string Code { get; } = code;
     public long? RetryAfter { get; } = retryAfter;
+    public int? AttemptsRemaining { get; } = attemptsRemaining;
 }
 public interface IApiClient
 {
@@ -57,17 +58,18 @@ public sealed partial class ApiClient(HttpClient http) : IApiClient
         }
         var data = output.ToArray();
         if (response.IsSuccessStatusCode) return JsonSerializer.Deserialize<T>(data, Wire.Json) ?? throw new InvalidDataException("Empty server response.");
-        string code = "http_error"; long? retry = null;
+        string code = "http_error"; long? retry = null; int? attemptsRemaining = null;
         try
         {
             using var json = JsonDocument.Parse(data);
             var error = json.RootElement.GetProperty("error"); code = error.GetProperty("code").GetString() ?? code;
             if (error.TryGetProperty("retryAfterSeconds", out var seconds) && seconds.TryGetInt64(out var n)) retry = n;
+            if (error.TryGetProperty("attemptsRemaining", out var attempts) && attempts.TryGetInt32(out int remaining)) attemptsRemaining = remaining;
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException) { }
         var header = response.Headers.RetryAfter;
         if (header?.Delta is { } delta) retry = (long)Math.Ceiling(delta.TotalSeconds);
         else if (header?.Date is { } date) retry = Math.Max(1, (long)Math.Ceiling((date - DateTimeOffset.UtcNow).TotalSeconds));
-        throw new ApiException((int)response.StatusCode, code, retry);
+        throw new ApiException((int)response.StatusCode, code, retry, attemptsRemaining);
     }
 }
