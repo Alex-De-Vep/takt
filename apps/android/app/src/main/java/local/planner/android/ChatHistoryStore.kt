@@ -8,7 +8,12 @@ import androidx.core.database.sqlite.transaction
 import com.google.gson.JsonDeserializer
 import com.google.gson.JsonSerializer
 
-internal data class ChatAttachment(val taskId: String? = null, val noteId: String? = null, val eventId: Long? = null)
+internal data class ChatAttachment(
+    val taskId: String? = null,
+    val noteId: String? = null,
+    val eventId: Long? = null,
+    val folderId: String? = null,
+)
 
 internal data class ChatThreadSummary(val id: String, val title: String?)
 

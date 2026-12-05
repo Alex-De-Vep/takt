@@ -13,17 +13,23 @@ class ChatHistoryTest {
         val deadline = Deadline(LocalDate.of(2026, 11, 25), Instant.parse("2026-11-25T16:00:00Z"),
             ZoneId.of("Europe/Moscow"))
         val content = ChatThreadContent(
-            attachment = ChatAttachment(noteId = "existing-note"),
-            proposals = listOf(ChatProposal(title = "Scheduled task", deadline = deadline)),
+            attachment = ChatAttachment(noteId = "existing-note", folderId = "selected-folder"),
+            proposals = listOf(ChatProposal(title = "Scheduled task", deadline = deadline, folderId = "selected-folder")),
             newNotes = listOf(ChatNewNoteProposal("Draft note", "Untouched draft")),
         )
         val line = ChatLine("assistant", "Created it", createdItems = listOf(
             ChatCreatedItem(ChatCreatedKind.Note, "saved-note", "Saved note"),
-        ))
+        ), folderTaskCounts = ChatFolderTaskCounts("Project", 32, 27))
         val restoredContent = chatHistoryJson.fromJson(chatHistoryJson.toJson(content), ChatThreadContent::class.java)
         val restoredLine = json.fromJson(json.toJson(line), ChatLine::class.java)
         assertEquals(content, restoredContent)
         assertEquals(line, restoredLine)
+    }
+
+    @Test
+    fun restoresTheAttachmentOfAConversationSavedBeforeFoldersWereSupported() {
+        val content = chatHistoryJson.fromJson("""{"attachment":{"taskId":"old-task"}}""", ChatThreadContent::class.java)
+        assertEquals(ChatAttachment(taskId = "old-task"), content.attachment)
     }
 
     @Test

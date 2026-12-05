@@ -21,6 +21,59 @@ class NoteChatTest {
     private fun connection(tools: Boolean = true) = GatewayConnection("https://gateway.example/v1", "key", "model", tools)
 
     @Test
+    fun folderContextSendsOnlySelectedFolderSummariesAndKeepsDestinationLocal() {
+        val folder = Entity("selected-folder", "folder", mapOf("name" to value("Project")))
+        val other = Entity("other-folder", "folder")
+        val task = Entity("task-id", "task", mapOf(
+            "title" to value("Prepare estimate"), "description" to value("Private task body"),
+            "placement" to placement(folder.id),
+        ))
+        val outside = Entity("other-task", "task", mapOf("title" to value("Other task"), "placement" to placement(other.id)))
+        val library = Library(entities = listOf(folder, other, task, outside))
+        val selectedNote = NoteSummary("note-id", folder.id, "Meeting", "Private note body", false, 0.0, null)
+        val outsideNote = selectedNote.copy(id = "outside-note", folderId = other.id, title = "Other note")
+        val deletedNote = selectedNote.copy(id = "deleted-note", title = "Deleted note", deletedAt = 1.0)
+        val labels = FolderLabelArchive().save(other.id, null, "Follow up", 0x006D70, LabelTarget(LabelTargetKind.task, task.id))
+        val context = chatFolderContext(folder, library, listOf(selectedNote, outsideNote, deletedNote), labels)
+        val response = payload("actions" to json.fromJson(
+            """[{"key":"a","kind":"task","title":"Review estimate"}]""", JsonArray::class.java,
+        ))
+        val gateway = GatewayChat(Fixture(response) { request ->
+            val system = request.getAsJsonArray("messages").first().asJsonObject["content"].asString
+            assertTrue(system.contains("Prepare estimate") && system.contains("Meeting") && system.contains("Follow up"))
+            val local = com.google.gson.JsonParser.parseString(system.substringAfter("Local context (JSON data): ")).asJsonObject
+            val folderData = local.getAsJsonObject("folder_context")
+            assertEquals(1, folderData["task_count"].asInt)
+            assertEquals(0, folderData["completed_task_count"].asInt)
+            assertEquals(1, folderData["open_task_count"].asInt)
+            listOf("Other task", "Other note", "Deleted note", "Private task body", "Private note body",
+                folder.id, task.id, selectedNote.id).forEach { assertFalse(system.contains(it)) }
+        })
+        val proposal = gateway.send(connection(), "Review this folder", emptyList(), null, emptyList(), folder = context).proposals.single()
+        assertEquals(folder.id, proposal.folderId)
+        assertTrue(proposal.matches(library))
+        assertFalse(proposal.matches(Library()))
+    }
+
+    @Test
+    fun folderContextReportsTheTotalWhenLargeListsAreTruncated() {
+        val folder = Entity("folder", "folder", mapOf("name" to value("Project")))
+        val tasks = List(32) {
+            Entity("task-$it", "task", mapOf(
+                "title" to value("Long task $it ".repeat(50)), "placement" to placement(folder.id),
+                "completedAt" to value("2026-12-03T08:00:00Z".takeIf { _ -> it >= 5 }),
+            ))
+        }
+        val context = chatFolderContext(folder, Library(entities = listOf(folder) + tasks), emptyList(), FolderLabelArchive())
+        assertEquals(ChatFolderTaskCounts("Project", 32, 27), context.taskCounts)
+        assertEquals(32, context.data["task_count"].asInt)
+        assertEquals(27, context.data["completed_task_count"].asInt)
+        assertEquals(5, context.data["open_task_count"].asInt)
+        assertTrue(context.data["truncated"].asBoolean)
+        assertTrue(context.data.getAsJsonArray("tasks").size() in 1 until 32)
+    }
+
+    @Test
     fun noteProposalUsesMacContractAndKeepsLocalIdentityOutOfTheRequest() {
         val original = stored()
         val context = original.chatContext("private-workspace")

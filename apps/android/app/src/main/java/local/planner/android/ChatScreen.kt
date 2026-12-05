@@ -5,7 +5,6 @@ import android.content.ClipboardManager
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,13 +22,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -71,13 +69,13 @@ import kotlinx.coroutines.withContext
 
 @Composable
 internal fun ChatScreen(
-    library: Library, model: PlannerModel, calendar: DeviceCalendar,
+    library: Library, model: PlannerModel, calendar: DeviceCalendar, labels: FolderLabelArchive,
     openCreated: (ChatCreatedItem) -> Unit, reviewEvent: (ChatEventProposal) -> Unit,
     chooseModel: () -> Unit, settings: () -> Unit,
 ) {
     val chat by model.chat.state.collectAsState()
     key(chat.threadId) {
-        ChatThreadScreen(chat, library, model, calendar, openCreated, reviewEvent, chooseModel, settings)
+        ChatThreadScreen(chat, library, model, calendar, labels, openCreated, reviewEvent, chooseModel, settings)
     }
 }
 
@@ -88,25 +86,26 @@ private fun ChatWelcomeIcon(@DrawableRes icon: Int) {
 
 @Composable
 private fun ChatThreadScreen(
-    chat: ChatState, library: Library, model: PlannerModel, calendar: DeviceCalendar,
+    chat: ChatState, library: Library, model: PlannerModel, calendar: DeviceCalendar, labels: FolderLabelArchive,
     openCreated: (ChatCreatedItem) -> Unit, reviewEvent: (ChatEventProposal) -> Unit,
     chooseModel: () -> Unit, settings: () -> Unit,
 ) {
-    val (taskId, noteId, eventId) = chat.attachment
-    val selectTaskId: (String?) -> Unit = { model.chat.setAttachment(ChatAttachment(taskId = it)) }
-    val selectNoteId: (String) -> Unit = { model.chat.setAttachment(ChatAttachment(noteId = it)) }
-    val clearAttachment = { model.chat.setAttachment(ChatAttachment()) }
+    val (taskId, noteId, eventId, folderId) = chat.attachment
+    val clearItem = { model.chat.setContextItem(ChatAttachment()) }
     val prompt = remember { mutableStateOf(model.chat.draft(chat.threadId)) }
     LaunchedEffect(chat.lines.lastOrNull()?.id) {
         prompt.value = model.chat.draft(chat.threadId)
     }
-    var readingMessage by rememberSaveable { mutableStateOf<String?>(null) }
     var selectContext by rememberSaveable { mutableStateOf(false) }
-    var selectNotes by rememberSaveable { mutableStateOf(false) }
     var applying by remember { mutableStateOf<String?>(null) }
-    val task = library.tasks.firstOrNull { it.id == taskId }
+    val task = library.tasks.firstOrNull { it.id == taskId && !it.deleted }
+    val folder = library.folders.firstOrNull { it.id == folderId && !it.deleted }
     val notes by model.notes.collectAsState()
-    val noteDigest = notes.entries.firstOrNull { it.id == noteId }?.digest
+    val availableNotes = notes.entries.takeIf { notes.workspace == library.workspace }.orEmpty()
+    val folderContext = remember(folder, library, availableNotes, labels) {
+        folder?.let { chatFolderContext(it, library, availableNotes, labels) }
+    }
+    val noteDigest = availableNotes.firstOrNull { it.id == noteId }?.digest
     val noteEntry by produceState<Pair<String, NoteChatContext?>?>(null, library.workspace, noteId, noteDigest) {
         value = null
         value = noteId?.let { it to model.noteChatContext(library.workspace, it) }
@@ -125,7 +124,9 @@ private fun ChatThreadScreen(
         }
     }
     val attachedEvent = eventEntry?.takeIf { it.first == eventId }?.second?.takeIf { calendar.mayRead() }
-    val contextReady = (noteId == null || note != null) && (eventId == null || attachedEvent != null)
+    val contextReady = (taskId == null || task != null) && (noteId == null || note != null) &&
+        (eventId == null || attachedEvent != null) && (folderId == null || folder != null)
+    val contextEnabled = !chat.busy && chat.savingCreation == null
     val clipboard = LocalContext.current.getSystemService(ClipboardManager::class.java)
     val copyLabel = stringResource(R.string.chat_copy_message)
     val copyMessage: (String) -> Unit = { text ->
@@ -133,10 +134,10 @@ private fun ChatThreadScreen(
     }
     val focus = LocalFocusManager.current
     val openSettings = { focus.clearFocus(); settings() }
-    val openContextPicker = { focus.clearFocus(); selectContext = true }
+    val hasContext = taskId != null || noteId != null || eventId != null || folderId != null
     val send = { text: String ->
         if (contextReady) {
-            model.chat.send(text.trim(), task, task?.let { library.items(it.id) }.orEmpty(), note, attachedEvent)
+            model.chat.send(text.trim(), task, task?.let { library.items(it.id) }.orEmpty(), note, attachedEvent, folderContext)
         }
     }
     ChatHeading(chat.activeModelLabel ?: chat.model.takeIf(String::isNotEmpty)) {
@@ -173,7 +174,9 @@ private fun ChatThreadScreen(
     }
 
     val scroll = rememberLazyListState()
-    val entries = remember(chat.lines) { chat.lines.asReversed().filter { it.text.isNotBlank() || it.createdItems.isNotEmpty() } }
+    val entries = remember(chat.lines) {
+        chat.lines.asReversed().filter { it.text.isNotBlank() || it.createdItems.isNotEmpty() || it.folderTaskCounts != null }
+    }
     val showStart = entries.isEmpty()
     val hasQuestions = chat.questions.isNotEmpty()
     val canApply = !chat.busy && applying == null && chat.savingCreation == null
@@ -218,7 +221,10 @@ private fun ChatThreadScreen(
                 }
             }
             items(chat.proposals.asReversed(), key = ChatProposal::id) { proposal ->
-                ProposalCard(proposal, canApply, { model.chat.removeProposal(proposal.id) }) {
+                val destination = proposal.folderId?.let { id ->
+                    library.folders.firstOrNull { it.id == id && !it.deleted }?.text("name")
+                }
+                ProposalCard(proposal, destination, canApply, { model.chat.removeProposal(proposal.id) }) {
                     if (applying == null) {
                         applying = proposal.id
                         model.applyChatProposal(proposal, { applying = null }, { applying = null })
@@ -246,118 +252,82 @@ private fun ChatThreadScreen(
                 }
             }
             items(entries, key = ChatLine::id, contentType = { "message" }) { line ->
-                ChatMessageBubble(line, copy = copyMessage, openCreated = openCreated) {
-                    focus.clearFocus()
-                    readingMessage = line.id
-                }
+                ChatMessageBubble(line, copy = copyMessage, openCreated = openCreated)
             }
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-            if (task != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = openContextPicker, enabled = !chat.busy, modifier = Modifier.weight(1f, fill = false)) {
-                        Text(task.text("title").orEmpty().ifBlank { stringResource(R.string.untitled) },
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    ActionIcon(R.drawable.ic_close, R.string.chat_remove_task) { selectTaskId(null) }
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (folderId != null) {
+                val title = if (folder == null) stringResource(R.string.chat_folder_unavailable)
+                    else stringResource(R.string.chat_context_folder_name, folder.text("name").orEmpty())
+                AttachedChatContext(title, R.string.chat_remove_folder, contextEnabled) {
+                    model.chat.setContextFolder(null)
                 }
+                if (folderContext?.data?.boolean("truncated") == true) {
+                    val data = folderContext.data
+                    Text(
+                        stringResource(R.string.chat_folder_context_partial, data.getAsJsonArray("tasks").size(),
+                            data["task_count"].asInt, data.getAsJsonArray("notes").size(), data["note_count"].asInt),
+                        Modifier.padding(horizontal = 12.dp),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (taskId != null) {
+                val title = if (task == null) stringResource(R.string.task_missing)
+                    else stringResource(R.string.chat_context_task_name,
+                        task.text("title").orEmpty().ifBlank { stringResource(R.string.untitled) })
+                AttachedChatContext(title, R.string.chat_remove_task, contextEnabled, clearItem)
             }
             if (noteId != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Glyph(R.drawable.ic_note)
-                    Text(note?.title?.ifBlank { stringResource(R.string.untitled_note) }
-                        ?: stringResource(R.string.note), Modifier.weight(1f).padding(start = 8.dp),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    ActionIcon(R.drawable.ic_close, R.string.chat_remove_note, onClick = clearAttachment)
-                }
-                if (noteEntry?.first == noteId && note == null) Text(stringResource(R.string.note_unavailable))
+                val title = note?.let { stringResource(R.string.chat_context_note_name,
+                    it.title.ifBlank { stringResource(R.string.untitled_note) }) }
+                    ?: stringResource(if (noteEntry?.first == noteId) R.string.note_unavailable else R.string.note)
+                AttachedChatContext(title, R.string.chat_remove_note, contextEnabled, clearItem)
             }
             if (eventId != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Glyph(R.drawable.ic_calendar)
-                    Text(attachedEvent?.title ?: stringResource(R.string.event_details),
-                        Modifier.weight(1f).padding(start = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    ActionIcon(R.drawable.ic_close, R.string.chat_remove_event, onClick = clearAttachment)
-                }
-                if (eventEntry?.first == eventId && attachedEvent == null) Text(stringResource(R.string.chat_event_unavailable))
+                val title = attachedEvent?.title
+                    ?: stringResource(if (eventEntry?.first == eventId) R.string.chat_event_unavailable else R.string.event_details)
+                AttachedChatContext(title,
+                    R.string.chat_remove_event, contextEnabled, clearItem)
             }
             if (chat.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             chat.message?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
             if (chat.model.isEmpty()) {
                 ChatConnectButton(onClick = openSettings)
             } else {
+                if (!hasContext) {
+                    TextButton(onClick = { focus.clearFocus(); selectContext = true }, enabled = contextEnabled) {
+                        Row(
+                            if (contextEnabled) Modifier.foregroundGradient(AssistantActionGradient) else Modifier,
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Glyph(R.drawable.ic_add, tint = LocalContentColor.current, size = 20.dp)
+                            Text(stringResource(R.string.chat_context_control))
+                        }
+                    }
+                }
                 ChatMessageInput(
                     prompt = prompt,
                     saveDraft = { model.chat.setDraft(chat.threadId, it) },
-                    showAttach = task == null && noteId == null && eventId == null,
-                    attachEnabled = !chat.busy && (library.tasks.isNotEmpty() || notes.entries.any { it.deletedAt == null }),
-                    sendEnabled = !chat.busy && chat.savingCreation == null && contextReady,
-                    attach = openContextPicker,
+                    sendEnabled = contextEnabled && contextReady,
                     send = send,
                 )
             }
         }
     }
-    val fullMessage = remember(readingMessage, entries) { entries.firstOrNull { it.id == readingMessage } }
-    fullMessage?.let { line ->
-        AlertDialog(
-            onDismissRequest = { readingMessage = null },
-            title = { Text(stringResource(R.string.chat_full_message)) },
-            text = {
-                Box(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
-                    SelectionContainer { Text(line.text) }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { readingMessage = null }) { Text(stringResource(R.string.close)) }
-            },
-            dismissButton = {
-                IconButton(onClick = { copyMessage(line.text) }) {
-                    Glyph(R.drawable.ic_copy, copyLabel, tint = MaterialTheme.colorScheme.primary, size = 18.dp)
-                }
-            },
-        )
-    }
     if (selectContext) {
-        var search by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { selectContext = false }, title = { Text(stringResource(R.string.chat_attach_context)) },
-            text = {
-                Column {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = !selectNotes, onClick = { selectNotes = false },
-                            label = { Text(stringResource(R.string.tasks)) })
-                        FilterChip(selected = selectNotes, onClick = { selectNotes = true },
-                            label = { Text(stringResource(R.string.notes)) })
-                    }
-                    Text(stringResource(if (selectNotes) R.string.chat_note_context_hint else R.string.chat_context_hint))
-                    PlannerTextField(search, { search = it }, placeholder = R.string.search, singleLine = true)
-                    LazyColumn(Modifier.heightIn(max = 280.dp)) {
-                        if (selectNotes) {
-                            items(notes.entries.filter {
-                                it.deletedAt == null && it.title.contains(search.trim(), ignoreCase = true)
-                            }.sortedByDescending { it.updatedAt }, key = NoteSummary::id) { entry ->
-                                Text(entry.title.ifBlank { stringResource(R.string.untitled_note) },
-                                    Modifier.fillMaxWidth().clickable {
-                                        selectNoteId(entry.id)
-                                        selectContext = false
-                                    }.padding(vertical = 12.dp))
-                            }
-                        } else {
-                            items(library.tasks.filter { it.text("title").orEmpty().contains(search.trim(), ignoreCase = true) },
-                                key = Entity::id) { entry ->
-                                Text(entry.text("title").orEmpty().ifBlank { stringResource(R.string.untitled) },
-                                    Modifier.fillMaxWidth().clickable {
-                                        selectTaskId(entry.id)
-                                        selectContext = false
-                                    }.padding(vertical = 12.dp))
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { selectContext = false }) { Text(stringResource(R.string.close)) } },
-        )
+        ChatContextPicker(library, availableNotes, dismiss = { selectContext = false }) { kind, id ->
+            when (kind) {
+                ChatContextKind.Folder -> model.chat.setContextFolder(id)
+                ChatContextKind.Task -> model.chat.setContextItem(ChatAttachment(taskId = id))
+                ChatContextKind.Note -> model.chat.setContextItem(ChatAttachment(noteId = id))
+            }
+            selectContext = false
+        }
     }
 }
 
@@ -384,11 +354,19 @@ private const val CHAT_INLINE_LINES = 12
 
 @Composable
 private fun ChatMessageBubble(
-    line: ChatLine, copy: (String) -> Unit, openCreated: (ChatCreatedItem) -> Unit, readFull: () -> Unit,
+    line: ChatLine, copy: (String) -> Unit, openCreated: (ChatCreatedItem) -> Unit,
 ) {
-    val preview = remember(line.text) { line.text.take(CHAT_INLINE_CHARACTERS).trimEnd { it.isHighSurrogate() } }
-    val shortened = preview.length < line.text.length
-    var overflow by remember(line.text) { mutableStateOf(false) }
+    val folderSummary = line.folderTaskCounts?.let {
+        stringResource(R.string.chat_folder_task_counts, it.name, it.total, it.completed, it.open)
+    }
+    val fullText = if (folderSummary == null) line.text
+        else if (line.text.isBlank()) folderSummary
+        else "$folderSummary\n\n${line.text}"
+    val preview = remember(fullText) { fullText.take(CHAT_INLINE_CHARACTERS).trimEnd { it.isHighSurrogate() } }
+    val shortened = preview.length < fullText.length
+    var expanded by rememberSaveable(fullText) { mutableStateOf(false) }
+    var overflow by remember(fullText) { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
     val userMessage = line.role == "user"
     val copyLabel = stringResource(R.string.chat_copy_message)
     val colors = MaterialTheme.colorScheme
@@ -400,21 +378,30 @@ private fun ChatMessageBubble(
             contentColor = colors.onSurface,
         ) {
             Column(if (userMessage) Modifier else Modifier.background(AssistantReplyGradient)) {
-                if (line.text.isNotBlank()) {
+                if (fullText.isNotBlank()) {
                     SelectionContainer {
                         Text(
-                            if (shortened) "$preview…" else preview,
+                            when {
+                                expanded -> fullText
+                                shortened -> "$preview…"
+                                else -> preview
+                            },
                             Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp),
-                            maxLines = CHAT_INLINE_LINES,
+                            maxLines = if (expanded) Int.MAX_VALUE else CHAT_INLINE_LINES,
                             overflow = TextOverflow.Ellipsis,
-                            onTextLayout = { if (!shortened) overflow = it.hasVisualOverflow },
+                            onTextLayout = { if (!expanded && !shortened) overflow = it.hasVisualOverflow },
                         )
                     }
                     Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-                        if (shortened || overflow) {
-                            TextButton(onClick = readFull) { Text(stringResource(R.string.chat_read_full_message)) }
+                        if (expanded || shortened || overflow) {
+                            TextButton(onClick = {
+                                focus.clearFocus()
+                                expanded = !expanded
+                            }) {
+                                Text(stringResource(if (expanded) R.string.chat_collapse_message else R.string.chat_read_full_message))
+                            }
                         }
-                        IconButton(onClick = { copy(line.text) }) {
+                        IconButton(onClick = { copy(fullText) }) {
                             Glyph(R.drawable.ic_copy, copyLabel, tint = MaterialTheme.colorScheme.primary, size = 18.dp)
                         }
                     }
@@ -422,7 +409,7 @@ private fun ChatMessageBubble(
                 if (line.createdItems.isNotEmpty()) {
                     Column(
                         Modifier.padding(
-                            start = 14.dp, end = 14.dp, top = if (line.text.isBlank()) 12.dp else 2.dp, bottom = 12.dp,
+                            start = 14.dp, end = 14.dp, top = if (fullText.isBlank()) 12.dp else 2.dp, bottom = 12.dp,
                         ),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -450,28 +437,25 @@ private fun ChatMessageBubble(
 
 @Composable
 private fun ChatMessageInput(
-    prompt: MutableState<String>, showAttach: Boolean, attachEnabled: Boolean, sendEnabled: Boolean,
-    saveDraft: (String) -> Unit, attach: () -> Unit, send: (String) -> Unit,
+    prompt: MutableState<String>, sendEnabled: Boolean,
+    saveDraft: (String) -> Unit, send: (String) -> Unit,
 ) {
     val text = prompt.value
     Row(
         Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (showAttach) {
-            IconButton(onClick = attach, enabled = attachEnabled) {
-                Glyph(
-                    R.drawable.ic_attach, stringResource(R.string.chat_attach_context), tint = LocalContentColor.current,
-                    gradient = AssistantActionGradient.takeIf { attachEnabled },
-                )
-            }
-        }
-        PlannerTextField(text, {
-            val draft = it.take(4000)
-            prompt.value = draft
-            saveDraft(draft)
-        }, Modifier.weight(1f),
-            placeholder = R.string.chat_message, maxLines = 3)
+        PlannerTextField(
+            text,
+            {
+                val draft = it.take(4000)
+                prompt.value = draft
+                saveDraft(draft)
+            },
+            Modifier.weight(1f).background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(20.dp)),
+            placeholder = R.string.chat_message,
+            maxLines = 3,
+        )
         val canSend = sendEnabled && text.isNotBlank()
         FilledIconButton(
             onClick = { send(text) },
@@ -609,12 +593,18 @@ private fun ChatHeading(activeModel: String?, chooseModel: () -> Unit) {
 }
 
 @Composable
-private fun ProposalCard(proposal: ChatProposal, available: Boolean, dismiss: () -> Unit, apply: () -> Unit) {
+private fun ProposalCard(
+    proposal: ChatProposal, folderName: String?, available: Boolean, dismiss: () -> Unit, apply: () -> Unit,
+) {
     val original = proposal.task
     ChatEntityCard(ChatEntity.Task, if (original == null) R.string.new_task else R.string.chat_edit_task) { colors ->
         SelectionContainer {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 original?.text("title")?.let { Text(stringResource(R.string.chat_proposal_target, it)) }
+                if (proposal.folderId != null) {
+                    Text(folderName?.let { stringResource(R.string.chat_context_folder_name, it) }
+                        ?: stringResource(R.string.chat_folder_unavailable))
+                }
                 proposal.title?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
                 proposal.description?.let { Text(it.ifBlank { stringResource(R.string.chat_clear_description) }) }
                 proposal.checklist.forEach { Text("• $it") }
@@ -627,7 +617,8 @@ private fun ProposalCard(proposal: ChatProposal, available: Boolean, dismiss: ()
         proposal.completion?.let { complete ->
             Text(stringResource(if (complete) R.string.complete_task else R.string.reopen_task))
         }
-        ChatEntityActions(R.string.chat_apply, colors, available, dismiss, action = apply)
+        ChatEntityActions(R.string.chat_apply, colors, available, dismiss,
+            actionEnabled = available && (proposal.folderId == null || folderName != null), action = apply)
     }
 }
 
