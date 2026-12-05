@@ -75,13 +75,13 @@ internal fun TaskEditor(
     openChat: (String) -> Unit, close: () -> Unit,
 ) {
     val draft = remember { model.openDraft(library, task, section) }
-    val labelTarget = task?.let { LabelTarget(LabelTargetKind.task, it.id) }
+    val labelTarget = LabelTarget(LabelTargetKind.task, draft.id)
     val deadline = draft.deadline
     val activeLocation = draft.location.takeIf { it in listOf("inbox", "week", "month") ||
         library.folders.any { folder -> folder.id == it } } ?: "inbox"
     val labelFolder = activeLocation.takeIf { key -> library.folders.any { it.id == key } }
-    val movingTask = draft.location != draft.originalLocation || draft.labelChanges.isNotEmpty()
-    val previewLabels = labelTarget?.let { labels.updateAssignments(it, labelFolder, draft.labelChanges) } ?: labels
+    val stageLabels = task == null || draft.location != draft.originalLocation || draft.labelChanges.isNotEmpty()
+    val previewLabels = labels.updateAssignments(labelTarget, labelFolder, draft.labelChanges)
     var action by rememberSaveable { mutableStateOf<String?>(null) }
     var folderMenu by remember { mutableStateOf(false) }
     val hadDescription = rememberSaveable { draft.description.isNotEmpty() }
@@ -103,7 +103,7 @@ internal fun TaskEditor(
         if (!draft.saving) {
             when {
                 !draft.dirty -> finish()
-                task == null -> action = "discard"
+                draft.original == null -> action = "discard"
                 else -> model.saveTask(draft, { finish() })
             }
         }
@@ -158,7 +158,7 @@ internal fun TaskEditor(
                         textStyle = MaterialTheme.typography.headlineSmall,
                         contentPadding = PaddingValues(vertical = 8.dp),
                     )
-                    if (labelTarget != null) FolderLabelChips(previewLabels.forTarget(labelTarget))
+                    FolderLabelChips(previewLabels.forTarget(labelTarget))
                 }
                 val accent = MaterialTheme.colorScheme.primary
                 val inactive = MaterialTheme.colorScheme.onSurfaceVariant
@@ -186,9 +186,10 @@ internal fun TaskEditor(
                     ActionIcon(R.drawable.ic_add_subtask, R.string.add_item, inactive, enabled = !draft.saving) {
                         openChecklistEditor(ChecklistTarget.Add, "")
                     }
-                    if (labelTarget != null) FolderLabelAction(
+                    if (task != null || labelFolder != null) FolderLabelAction(
                         library, previewLabels, labelFolder, model, target = labelTarget, enabled = !draft.saving,
-                        onSelectionChange = if (movingTask) {
+                        manageLabels = task != null,
+                        onSelectionChange = if (stageLabels) {
                             { id, selected -> draft.selectLabel(id, selected, labels.assignments[labelTarget].orEmpty()) }
                         } else null,
                     )

@@ -112,10 +112,12 @@ internal fun FolderLabelAction(
     filterId: String? = null, filter: ((String?) -> Unit)? = null, enabled: Boolean = true,
     showWhenUnavailable: Boolean = filter != null,
     selectedTint: Color = MaterialTheme.colorScheme.primary,
+    manageLabels: Boolean = true,
     onSelectionChange: ((String, Boolean) -> Unit)? = null,
 ) {
     val folder = library.folders.firstOrNull { it.id == folderId }
-    val available = folder != null || options.isNotEmpty()
+    val canManageLabels = manageLabels && folder != null
+    val available = canManageLabels || options.isNotEmpty()
     if (!available && !showWhenUnavailable) return
     var open by rememberSaveable(folderId, target?.id) { mutableStateOf(false) }
     val assigned = target?.let { archive.assignments[it] }.orEmpty()
@@ -126,7 +128,7 @@ internal fun FolderLabelAction(
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<Int?>(null) }
     val id = editing
-    if (id != null && folder != null) {
+    if (manageLabels && id != null && folder != null) {
         val label = archive.labels[id]
         if (id.isNotEmpty() && label == null) {
             LaunchedEffect(id) { editing = null }
@@ -175,7 +177,7 @@ internal fun FolderLabelAction(
                                     }
                                 }
                             }
-                            if (label.folderId == folder?.id) {
+                            if (canManageLabels && label.folderId == folder?.id) {
                                 ActionIcon(R.drawable.ic_edit, R.string.folder_label_edit) { editing = label.id }
                             }
                         }
@@ -185,7 +187,7 @@ internal fun FolderLabelAction(
         },
         confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.close)) } },
         dismissButton = {
-            if (folder != null) TextButton(onClick = { editing = "" }) {
+            if (canManageLabels) TextButton(onClick = { editing = "" }) {
                 Text(stringResource(R.string.folder_label_new))
             }
         },

@@ -99,7 +99,7 @@ internal class PlannerModel(application: Application) : AndroidViewModel(applica
     fun clearError() { _error.value = null }
 
     fun openDraft(library: Library, task: Entity?, section: String): TaskDraft {
-        draft?.let { if (it.workspace == library.workspace && it.original?.id == task?.id) return it }
+        draft?.let { if (it.workspace == library.workspace && it.editingTaskId == task?.id) return it }
         val location = task?.let(library::location) ?: section.takeUnless { it == "today" || it == "all" } ?: "inbox"
         return TaskDraft(library.workspace, task, location, task?.focused ?: (section == "today")).also { draft = it }
     }
@@ -503,7 +503,7 @@ internal class PlannerModel(application: Application) : AndroidViewModel(applica
             return
         }
         val original = draft.original
-        val id = original?.id ?: proposal?.id ?: newId()
+        val id = original?.id ?: proposal?.id ?: draft.id
         val fields = mutableMapOf<String, JsonElement>()
         if (original == null) fields["createdAt"] = value(wireTime())
         if (original == null || draft.title != original.text("title").orEmpty()) fields["title"] = value(draft.title.trim())
@@ -733,6 +733,8 @@ internal data class ChecklistEdit(val target: ChecklistTarget, val initial: Stri
 internal class TaskDraft(
     val workspace: String, original: Entity?, originalLocation: String, originalFocus: Boolean,
 ) {
+    val editingTaskId = original?.id
+    val id = editingTaskId ?: newId()
     var original = original
         private set
     var originalLocation = originalLocation
