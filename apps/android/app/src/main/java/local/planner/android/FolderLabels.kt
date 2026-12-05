@@ -24,12 +24,14 @@ internal data class FolderLabelArchive(
         return sort(ids.mapNotNull(labels::get))
     }
 
-    fun save(folderId: String, original: FolderLabel?, name: String, rgb: Int, target: LabelTarget?): FolderLabelArchive {
+    fun save(
+        folderId: String, original: FolderLabel?, name: String, rgb: Int, target: LabelTarget?, id: String = newId(),
+    ): FolderLabelArchive {
         val title = name.trim()
         require(title.isNotEmpty() && title.codePointCount(0, title.length) <= 60 && '\u0000' !in title)
         require(rgb in 0..0xFFFFFF)
         val label = if (original == null) {
-            FolderLabel(newId(), folderId, title, rgb)
+            FolderLabel(id, folderId, title, rgb)
         } else {
             val current = checkNotNull(labels[original.id])
             check(current.folderId == folderId)
@@ -54,6 +56,16 @@ internal data class FolderLabelArchive(
         if (labelId in ids) return assign(target, ids - labelId)
         check(label.folderId == folderId)
         return assign(target, ids + labelId)
+    }
+
+    fun updateAssignments(target: LabelTarget, folderId: String?, changes: Map<String, Boolean>): FolderLabelArchive {
+        if (changes.isEmpty()) return this
+        val ids = assignments[target].orEmpty().toMutableSet()
+        for ((id, selected) in changes) {
+            if (!selected) ids.remove(id)
+            else if (folderId != null && labels[id]?.folderId == folderId) ids.add(id)
+        }
+        return assign(target, ids)
     }
 
     fun delete(id: String, folderId: String): FolderLabelArchive {
