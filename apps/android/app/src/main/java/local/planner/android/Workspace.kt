@@ -169,7 +169,7 @@ internal fun Workspace(library: Library, cloud: CloudState, model: PlannerModel,
                 NoteEditor(
                     noteDraft, library, noteState.limit != null, noteState.formatVersion >= NOTE_FORMAT_VERSION, labels, model, snackbar,
                 ) { id ->
-                    model.chat.setAttachment(ChatAttachment(noteId = id))
+                    model.chat.setContextItem(ChatAttachment(noteId = id))
                     tab = Tab.Chat
                 }
             }
@@ -179,7 +179,7 @@ internal fun Workspace(library: Library, cloud: CloudState, model: PlannerModel,
         MaterialTheme(colorScheme = WorkspaceAccent.Events.colors()) {
             EventEditor(request, calendar, { eventJson = null }, attachToChat = { event ->
                 eventJson = null
-                model.chat.setAttachment(ChatAttachment(eventId = event.id))
+                model.chat.setContextItem(ChatAttachment(eventId = event.id))
                 tab = Tab.Chat
             }) {
                 request.proposal?.let { model.chat.removeProposal(it.id) }
@@ -190,7 +190,7 @@ internal fun Workspace(library: Library, cloud: CloudState, model: PlannerModel,
     } else if (route != null) {
         if (route == NEW_TASK || task != null) {
             TaskEditor(library, task, if (route == NEW_TASK) newTaskSection else section, labels, model, snackbar, openChat = { id ->
-                model.chat.setAttachment(ChatAttachment(taskId = id))
+                model.chat.setContextItem(ChatAttachment(taskId = id))
                 tab = Tab.Chat
             }) { route = null }
         } else {
@@ -262,7 +262,7 @@ internal fun Workspace(library: Library, cloud: CloudState, model: PlannerModel,
                                     Tab.Events -> CalendarScreen(calendar, calendarDate, { calendarDateText = it.toString() },
                                         openEvent, { calendarSettings = true }, calendarRefresh)
                                     Tab.Chat -> ChatScreen(
-                                        library, model, calendar,
+                                        library, model, calendar, labels,
                                         openCreated = { item ->
                                             when (item.kind) {
                                                 ChatCreatedKind.Task -> {

@@ -538,7 +538,8 @@ internal class PlannerModel(application: Application) : AndroidViewModel(applica
             failed()
             return
         }
-        val draft = TaskDraft(current.workspace, original, original?.let(current::location) ?: "inbox", original?.focused ?: false)
+        val draft = TaskDraft(current.workspace, original, original?.let(current::location) ?: proposal.folderId ?: "inbox",
+            original?.focused ?: false)
         proposal.title?.let { draft.title = it }
         proposal.description?.let { draft.description = it }
         draft.newItems = proposal.checklist
