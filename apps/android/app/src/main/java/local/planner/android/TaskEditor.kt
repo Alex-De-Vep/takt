@@ -72,13 +72,16 @@ import java.time.format.FormatStyle
 @Composable
 internal fun TaskEditor(
     library: Library, task: Entity?, section: String, labels: FolderLabelArchive, model: PlannerModel, snackbar: SnackbarHostState,
-    openChat: (String) -> Unit, close: () -> Unit,
+    onCreated: (String) -> Unit, openChat: (String) -> Unit, close: () -> Unit,
 ) {
     val draft = remember { model.openDraft(library, task, section) }
-    val labelTarget = task?.let { LabelTarget(LabelTargetKind.task, it.id) }
+    val labelTarget = LabelTarget(LabelTargetKind.task, draft.id)
     val deadline = draft.deadline
     val activeLocation = draft.location.takeIf { it in listOf("inbox", "week", "month") ||
         library.folders.any { folder -> folder.id == it } } ?: "inbox"
+    val labelFolder = activeLocation.takeIf { key -> library.folders.any { it.id == key } }
+    val stageLabels = task == null || draft.location != draft.originalLocation || draft.labelChanges.isNotEmpty()
+    val previewLabels = labels.updateAssignments(labelTarget, labelFolder, draft.labelChanges)
     var action by rememberSaveable { mutableStateOf<String?>(null) }
     var folderMenu by remember { mutableStateOf(false) }
     val hadDescription = rememberSaveable { draft.description.isNotEmpty() }
@@ -96,12 +99,16 @@ internal fun TaskEditor(
         model.closeDraft()
         close()
     }
+    val finishAfterSave: (String) -> Unit = { id ->
+        if (task == null) onCreated(id)
+        finish()
+    }
     val navigateBack = {
         if (!draft.saving) {
             when {
                 !draft.dirty -> finish()
-                task == null -> action = "discard"
-                else -> model.saveTask(draft, { finish() })
+                draft.original == null -> action = "discard"
+                else -> model.saveTask(draft, finishAfterSave)
             }
         }
     }
@@ -120,7 +127,7 @@ internal fun TaskEditor(
                 task.completed -> R.string.reopen_task
                 else -> R.string.task_mark_done
             }, enabled = !draft.saving && (task != null || draft.title.isNotBlank())) {
-                model.saveTask(draft, { finish() }, completion = task?.let { !it.completed })
+                model.saveTask(draft, finishAfterSave, completion = task?.let { !it.completed })
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -143,7 +150,7 @@ internal fun TaskEditor(
                         DropdownMenu(expanded = folderMenu, onDismissRequest = { folderMenu = false }) {
                             (listOf("inbox", "week", "month") + library.folders.map(Entity::id)).forEach { key ->
                                 DropdownMenuItem(text = { Text(sectionName(key, library)) }, onClick = {
-                                    draft.location = key
+                                    draft.moveTo(key, labels)
                                     folderMenu = false
                                 })
                             }
@@ -155,7 +162,7 @@ internal fun TaskEditor(
                         textStyle = MaterialTheme.typography.headlineSmall,
                         contentPadding = PaddingValues(vertical = 8.dp),
                     )
-                    if (labelTarget != null) FolderLabelChips(labels.forTarget(labelTarget))
+                    FolderLabelChips(previewLabels.forTarget(labelTarget))
                 }
                 val accent = MaterialTheme.colorScheme.primary
                 val inactive = MaterialTheme.colorScheme.onSurfaceVariant
@@ -183,9 +190,12 @@ internal fun TaskEditor(
                     ActionIcon(R.drawable.ic_add_subtask, R.string.add_item, inactive, enabled = !draft.saving) {
                         openChecklistEditor(ChecklistTarget.Add, "")
                     }
-                    if (labelTarget != null) FolderLabelAction(
-                        library, labels, library.location(task), model, target = labelTarget, enabled = !draft.saving,
-                        showWhenUnavailable = true,
+                    if (task != null || labelFolder != null) FolderLabelAction(
+                        library, previewLabels, labelFolder, model, target = labelTarget, enabled = !draft.saving,
+                        manageLabels = task != null,
+                        onSelectionChange = if (stageLabels) {
+                            { id, selected -> draft.selectLabel(id, selected, labels.assignments[labelTarget].orEmpty()) }
+                        } else null,
                     )
                     ActionIcon(R.drawable.ic_calendar, R.string.choose_date, if (deadline != null) accent else inactive,
                         enabled = !draft.saving) { action = "date" }

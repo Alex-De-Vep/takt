@@ -35,6 +35,83 @@ class FolderLabelsTest {
     }
 
     @Test
+    fun movingTaskOffersDestinationLabelsAndKeepsExistingAssignments() {
+        val destinationLabel = FolderLabel(newId(), destination, "Follow up", 0x309B66)
+        val sourceLabel = FolderLabel(newId(), source, "Another label", 0x123456)
+        val archive = base.toggle(label.id, task, source).copy(
+            labels = base.labels + (destinationLabel.id to destinationLabel) + (sourceLabel.id to sourceLabel),
+        )
+        val draft = TaskDraft("workspace", Entity(task.id, "task"), source, false)
+
+        draft.moveTo(destination, archive)
+        assertEquals(listOf(destinationLabel, label), archive.options(draft.location, listOf(task)))
+        draft.selectLabel(destinationLabel.id, true, archive.assignments.getValue(task))
+        val preview = archive.updateAssignments(task, draft.location, draft.labelChanges)
+        assertEquals(listOf(destinationLabel, label), preview.forTarget(task))
+        assertEquals(listOf(label), archive.forTarget(task))
+
+        draft.moveTo(source, archive)
+        assertFalse(draft.dirty)
+        assertTrue(draft.labelChanges.isEmpty())
+    }
+
+    @Test
+    fun systemListsOfferOnlyRemovalAndPreserveConcurrentAssignments() {
+        val concurrentLabel = FolderLabel(newId(), destination, "Concurrent", 0x309B66)
+        val archive = base.toggle(label.id, task, source).copy(labels = base.labels + (concurrentLabel.id to concurrentLabel))
+        val draft = TaskDraft("workspace", Entity(task.id, "task"), source, false)
+
+        for (section in listOf("inbox", "week", "month")) {
+            draft.moveTo(section, archive)
+            assertEquals(listOf(label), archive.options(null, listOf(task)))
+        }
+        draft.selectLabel(label.id, false, archive.assignments.getValue(task))
+        val preview = archive.updateAssignments(task, null, draft.labelChanges)
+        assertTrue(preview.options(null, listOf(task)).isEmpty())
+        assertTrue(preview.updateAssignments(task, null, mapOf(label.id to true)).forTarget(task).isEmpty())
+
+        val latest = archive.toggle(concurrentLabel.id, task, destination)
+        assertEquals(listOf(concurrentLabel), latest.updateAssignments(task, null, draft.labelChanges).forTarget(task))
+    }
+
+    @Test
+    fun newTaskLabelsStayInTheDraftAndClearWhenLeavingTheirFolder() {
+        val draft = TaskDraft("workspace", null, "inbox", false)
+        val target = LabelTarget(LabelTargetKind.task, draft.id)
+        assertTrue(base.options(null, listOf(target)).isEmpty())
+
+        draft.moveTo(source, base)
+        assertEquals(listOf(label), base.options(draft.location, listOf(target)))
+        draft.selectLabel(label.id, true, emptySet())
+        assertEquals(listOf(label), base.updateAssignments(target, draft.location, draft.labelChanges).forTarget(target))
+        assertTrue(base.forTarget(target).isEmpty())
+
+        draft.moveTo("week", base)
+        assertTrue(draft.labelChanges.isEmpty())
+        assertTrue(base.options(null, listOf(target)).isEmpty())
+    }
+
+    @Test
+    fun retryingNewTaskLabelsUsesTheSavedTaskAndKeepsTheSelection() {
+        val draft = TaskDraft("workspace", null, source, false)
+        val id = draft.id
+        draft.title = "Task"
+        draft.newItems = listOf("First step")
+        draft.selectLabel(label.id, true, emptySet())
+
+        val saved = Entity(id, "task", mapOf("title" to value("Task"), "placement" to placement(source)))
+        draft.acceptSavedTask(saved, source)
+
+        assertEquals(id, draft.id)
+        assertEquals(saved, draft.original)
+        assertEquals(null, draft.editingTaskId)
+        assertTrue(draft.newItems.isEmpty())
+        assertTrue(draft.dirty)
+        val target = LabelTarget(LabelTargetKind.task, id)
+        assertEquals(listOf(label), base.updateAssignments(target, draft.location, draft.labelChanges).forTarget(target))
+    }
+
+    @Test
     fun staleRevisionRetriesAgainstRemoteRenameAndDeletionWins() {
         val assigned = base.toggle(label.id, task, source)
         val local = assigned.save(source, label, label.name, 0x0102FE, null).toggle(label.id, note, source)

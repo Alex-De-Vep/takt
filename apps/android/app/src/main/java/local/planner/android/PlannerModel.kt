@@ -99,7 +99,7 @@ internal class PlannerModel(application: Application) : AndroidViewModel(applica
     fun clearError() { _error.value = null }
 
     fun openDraft(library: Library, task: Entity?, section: String): TaskDraft {
-        draft?.let { if (it.workspace == library.workspace && it.original?.id == task?.id) return it }
+        draft?.let { if (it.workspace == library.workspace && it.editingTaskId == task?.id) return it }
         val location = task?.let(library::location) ?: section.takeUnless { it == "today" || it == "all" } ?: "inbox"
         return TaskDraft(library.workspace, task, location, task?.focused ?: (section == "today")).also { draft = it }
     }
@@ -498,8 +498,12 @@ internal class PlannerModel(application: Application) : AndroidViewModel(applica
             return
         }
         val current = library.value
+        if (current.workspace != draft.workspace) {
+            failed()
+            return
+        }
         val original = draft.original
-        val id = original?.id ?: proposal?.id ?: newId()
+        val id = original?.id ?: proposal?.id ?: draft.id
         val fields = mutableMapOf<String, JsonElement>()
         if (original == null) fields["createdAt"] = value(wireTime())
         if (original == null || draft.title != original.text("title").orEmpty()) fields["title"] = value(draft.title.trim())
@@ -527,7 +531,23 @@ internal class PlannerModel(application: Application) : AndroidViewModel(applica
             }
         }
         draft.saving = true
-        apply(edits, { done(id) }, failed = { draft.saving = false; failed() }, proposal = proposal)
+        val labelChanges = draft.labelChanges
+        apply(edits, { done(id) }, failed = { draft.saving = false; failed() }, proposal = proposal, afterEdit = {
+            if (labelChanges.isNotEmpty()) {
+                val savedLibrary = library.value
+                check(savedLibrary.workspace == draft.workspace)
+                val savedTask = checkNotNull(savedLibrary.tasks.firstOrNull { it.id == id })
+                val savedLocation = savedLibrary.location(savedTask)
+                val folderId = savedLocation.takeIf { key -> savedLibrary.folders.any { it.id == key } }
+                // If writing the labels fails, retry them without recreating subtasks or replaying the move.
+                draft.acceptSavedTask(savedTask, savedLocation)
+                withContext(Dispatchers.IO) {
+                    folderLabelStore.edit(draft.workspace) {
+                        it.updateAssignments(LabelTarget(LabelTargetKind.task, id), folderId, labelChanges)
+                    }
+                }
+            }
+        })
     }
 
     fun applyChatProposal(proposal: ChatProposal, done: () -> Unit, failed: () -> Unit) {
@@ -603,10 +623,13 @@ internal class PlannerModel(application: Application) : AndroidViewModel(applica
 
     fun saveFolderLabel(
         workspace: String, folderId: String, original: FolderLabel?, name: String, rgb: Int, target: LabelTarget?,
-        done: () -> Unit, failed: (Int) -> Unit,
-    ) = editFolderLabels(workspace, done, failed) {
-        check(library.value.folders.any { folder -> folder.id == folderId })
-        it.save(folderId, original, name, rgb, target)
+        done: (String) -> Unit, failed: (Int) -> Unit,
+    ) {
+        val id = original?.id ?: newId()
+        editFolderLabels(workspace, { done(id) }, failed) {
+            check(library.value.folders.any { folder -> folder.id == folderId })
+            it.save(folderId, original, name, rgb, target, id)
+        }
     }
 
     fun toggleFolderLabel(workspace: String, id: String, target: LabelTarget, folderId: String?, failed: (Int) -> Unit) =
@@ -677,6 +700,7 @@ internal class PlannerModel(application: Application) : AndroidViewModel(applica
 
     private fun apply(
         edits: List<Edit>, done: () -> Unit = {}, failed: () -> Unit = {}, proposal: ChatProposal? = null,
+        afterEdit: suspend () -> Unit = {},
     ) {
         val workspace = library.value.workspace
         viewModelScope.launch {
@@ -684,6 +708,7 @@ internal class PlannerModel(application: Application) : AndroidViewModel(applica
                 if (edits.isNotEmpty()) withContext(Dispatchers.IO) {
                     store.edit(workspace, edits, sync.clockOffset, proposal)
                 }
+                afterEdit()
                 done()
                 refresh()
             } catch (failure: Exception) {
@@ -706,11 +731,22 @@ internal data class ChecklistEdit(val target: ChecklistTarget, val initial: Stri
 }
 
 internal class TaskDraft(
-    val workspace: String, val original: Entity?, val originalLocation: String, val originalFocus: Boolean,
+    val workspace: String, original: Entity?, originalLocation: String, originalFocus: Boolean,
 ) {
+    val editingTaskId = original?.id
+    val id = editingTaskId ?: newId()
+    var original = original
+        private set
+    var originalLocation = originalLocation
+        private set
+    var originalFocus = originalFocus
+        private set
     var title by mutableStateOf(original?.text("title").orEmpty())
     var description by mutableStateOf(original?.text("description").orEmpty())
     var location by mutableStateOf(originalLocation)
+        private set
+    var labelChanges by mutableStateOf(emptyMap<String, Boolean>())
+        private set
     var focused by mutableStateOf(originalFocus)
     var deadline by mutableStateOf(original?.deadline)
     var newItems by mutableStateOf(emptyList<String>())
@@ -718,9 +754,31 @@ internal class TaskDraft(
     var checklistEdit by mutableStateOf<ChecklistEdit?>(null)
     var saving by mutableStateOf(false)
 
+    fun moveTo(destination: String, labels: FolderLabelArchive) {
+        location = destination
+        labelChanges = labelChanges.filter { (id, selected) -> !selected || labels.labels[id]?.folderId == destination }
+    }
+
+    fun selectLabel(id: String, selected: Boolean, assigned: Set<String>) {
+        labelChanges = if (selected == (id in assigned)) labelChanges - id else labelChanges + (id to selected)
+    }
+
+    fun acceptSavedTask(task: Entity, savedLocation: String) {
+        original = task
+        originalLocation = savedLocation
+        originalFocus = task.focused
+        location = savedLocation
+        title = task.text("title").orEmpty()
+        description = task.text("description").orEmpty()
+        focused = task.focused
+        deadline = task.deadline
+        newItems = emptyList()
+        itemTitles = emptyMap()
+    }
+
     val dirty get() = title != original?.text("title").orEmpty() || description != original?.text("description").orEmpty() ||
         location != originalLocation || focused != originalFocus || deadline != original?.deadline ||
-        newItems.isNotEmpty() || itemTitles.isNotEmpty() || checklistEdit?.hasChanges == true
+        newItems.isNotEmpty() || itemTitles.isNotEmpty() || checklistEdit?.hasChanges == true || labelChanges.isNotEmpty()
 }
 
 internal fun Entity.inSection(section: String, library: Library): Boolean = when (section) {

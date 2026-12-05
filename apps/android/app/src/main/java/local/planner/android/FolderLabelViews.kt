@@ -112,9 +112,12 @@ internal fun FolderLabelAction(
     filterId: String? = null, filter: ((String?) -> Unit)? = null, enabled: Boolean = true,
     showWhenUnavailable: Boolean = filter != null,
     selectedTint: Color = MaterialTheme.colorScheme.primary,
+    manageLabels: Boolean = true,
+    onSelectionChange: ((String, Boolean) -> Unit)? = null,
 ) {
     val folder = library.folders.firstOrNull { it.id == folderId }
-    val available = folder != null || options.isNotEmpty()
+    val canManageLabels = manageLabels && folder != null
+    val available = canManageLabels || options.isNotEmpty()
     if (!available && !showWhenUnavailable) return
     var open by rememberSaveable(folderId, target?.id) { mutableStateOf(false) }
     val assigned = target?.let { archive.assignments[it] }.orEmpty()
@@ -125,15 +128,16 @@ internal fun FolderLabelAction(
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<Int?>(null) }
     val id = editing
-    if (id != null && folder != null) {
+    if (manageLabels && id != null && folder != null) {
         val label = archive.labels[id]
         if (id.isNotEmpty() && label == null) {
             LaunchedEffect(id) { editing = null }
             return
         }
         FolderLabelEditor(
-            library.workspace, folder.id, label, target.takeIf { id.isEmpty() }, model,
+            library.workspace, folder.id, label, target.takeIf { id.isEmpty() && onSelectionChange == null }, model,
             close = { editing = null },
+            onCreated = { onSelectionChange?.invoke(it, true) },
         )
         return
     }
@@ -155,6 +159,8 @@ internal fun FolderLabelAction(
                             if (filter != null) {
                                 filter(label.id)
                                 open = false
+                            } else if (onSelectionChange != null) {
+                                onSelectionChange(label.id, label.id !in assigned)
                             } else if (target != null) {
                                 model.toggleFolderLabel(library.workspace, label.id, target, folderId) { error = it }
                             }
@@ -165,13 +171,13 @@ internal fun FolderLabelAction(
                         ) {
                             Column(Modifier.weight(1f)) {
                                 FolderLabelChip(label)
-                                if (filter != null || (folderId != null && label.folderId != folderId)) {
+                                if (filter != null || ((folderId != null || onSelectionChange != null) && label.folderId != folderId)) {
                                     library.folders.firstOrNull { it.id == label.folderId }?.text("name")?.let {
                                         Text(it, style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
                             }
-                            if (label.folderId == folder?.id) {
+                            if (canManageLabels && label.folderId == folder?.id) {
                                 ActionIcon(R.drawable.ic_edit, R.string.folder_label_edit) { editing = label.id }
                             }
                         }
@@ -181,7 +187,7 @@ internal fun FolderLabelAction(
         },
         confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.close)) } },
         dismissButton = {
-            if (folder != null) TextButton(onClick = { editing = "" }) {
+            if (canManageLabels) TextButton(onClick = { editing = "" }) {
                 Text(stringResource(R.string.folder_label_new))
             }
         },
@@ -204,7 +210,7 @@ private fun LabelChoice(
 @Composable
 private fun FolderLabelEditor(
     workspace: String, folderId: String, label: FolderLabel?, target: LabelTarget?, model: PlannerModel,
-    close: () -> Unit,
+    close: () -> Unit, onCreated: (String) -> Unit,
 ) {
     val originalName = rememberSaveable(label?.id) { label?.name.orEmpty() }
     val originalRgb = rememberSaveable(label?.id) { label?.rgb ?: 0x3D8FDB }
@@ -247,7 +253,10 @@ private fun FolderLabelEditor(
                 enabled = !saving && title.isNotEmpty() && title.codePointCount(0, title.length) <= 60,
                 onClick = {
                     saving = true
-                    model.saveFolderLabel(workspace, folderId, original, title, rgb, target, close) {
+                    model.saveFolderLabel(workspace, folderId, original, title, rgb, target, done = { id ->
+                        if (original == null) onCreated(id)
+                        close()
+                    }) {
                         error = it
                         saving = false
                     }

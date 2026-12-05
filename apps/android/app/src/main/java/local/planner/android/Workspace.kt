@@ -120,6 +120,7 @@ internal fun Workspace(library: Library, cloud: CloudState, model: PlannerModel,
     val noteFolder = selectedNoteFolder?.takeIf { id -> library.folders.any { it.id == id } }
     var route by rememberSaveable { mutableStateOf<String?>(null) }
     var newTaskSection by rememberSaveable { mutableStateOf("inbox") }
+    var clearTaskSearch by rememberSaveable { mutableStateOf(false) }
     var creationMenuOpen by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var managing by rememberSaveable { mutableStateOf(false) }
@@ -189,10 +190,20 @@ internal fun Workspace(library: Library, cloud: CloudState, model: PlannerModel,
         }
     } else if (route != null) {
         if (route == NEW_TASK || task != null) {
-            TaskEditor(library, task, if (route == NEW_TASK) newTaskSection else section, labels, model, snackbar, openChat = { id ->
-                model.chat.setContextItem(ChatAttachment(taskId = id))
-                tab = Tab.Chat
-            }) { route = null }
+            TaskEditor(
+                library, task, if (route == NEW_TASK) newTaskSection else section, labels, model, snackbar,
+                onCreated = { id ->
+                    val savedLibrary = model.library.value
+                    val savedTask = savedLibrary.tasks.firstOrNull { it.id == id }
+                    selectedSection = savedTask?.let(savedLibrary::location) ?: "inbox"
+                    tab = Tab.Tasks
+                    clearTaskSearch = true
+                },
+                openChat = { id ->
+                    model.chat.setContextItem(ChatAttachment(taskId = id))
+                    tab = Tab.Chat
+                },
+            ) { route = null }
         } else {
             MissingTask(snackbar) { model.closeDraft(); route = null }
         }
@@ -249,7 +260,7 @@ internal fun Workspace(library: Library, cloud: CloudState, model: PlannerModel,
                                 when (tab) {
                                     Tab.Tasks -> TaskList(
                                         library, section, { selectedSection = it }, { managing = true }, { route = it }, labels, model,
-                                        syncStatus = syncStatus,
+                                        clearSearch = clearTaskSearch, onSearchCleared = { clearTaskSearch = false }, syncStatus = syncStatus,
                                     )
                                     Tab.Notes -> NotesScreen(
                                         library, noteState, cloud, noteFolder, noteTrash, labels,
@@ -322,7 +333,8 @@ internal fun sectionName(section: String, library: Library): String =
 @Composable
 private fun TaskList(
     library: Library, section: String, select: (String) -> Unit, manage: () -> Unit, open: (String) -> Unit,
-    labels: FolderLabelArchive, model: PlannerModel, syncStatus: @Composable () -> Unit,
+    labels: FolderLabelArchive, model: PlannerModel, clearSearch: Boolean, onSearchCleared: () -> Unit,
+    syncStatus: @Composable () -> Unit,
 ) {
     var searching by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable(section) { mutableStateOf("") }
@@ -332,6 +344,13 @@ private fun TaskList(
     val activeLabel = filterId?.takeIf { section == "all" }?.let(labels.labels::get)
     LaunchedEffect(section) {
         if (section != "all") filterId = null
+    }
+    LaunchedEffect(clearSearch) {
+        if (clearSearch) {
+            search = ""
+            searching = false
+            onSearchCleared()
+        }
     }
     Heading(stringResource(R.string.tasks), status = syncStatus) {
         ActionIcon(if (searching) R.drawable.ic_close else R.drawable.ic_search,
