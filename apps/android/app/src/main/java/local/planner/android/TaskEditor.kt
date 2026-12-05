@@ -72,7 +72,7 @@ import java.time.format.FormatStyle
 @Composable
 internal fun TaskEditor(
     library: Library, task: Entity?, section: String, labels: FolderLabelArchive, model: PlannerModel, snackbar: SnackbarHostState,
-    openChat: (String) -> Unit, close: () -> Unit,
+    onCreated: (String) -> Unit, openChat: (String) -> Unit, close: () -> Unit,
 ) {
     val draft = remember { model.openDraft(library, task, section) }
     val labelTarget = LabelTarget(LabelTargetKind.task, draft.id)
@@ -99,12 +99,16 @@ internal fun TaskEditor(
         model.closeDraft()
         close()
     }
+    val finishAfterSave: (String) -> Unit = { id ->
+        if (task == null) onCreated(id)
+        finish()
+    }
     val navigateBack = {
         if (!draft.saving) {
             when {
                 !draft.dirty -> finish()
                 draft.original == null -> action = "discard"
-                else -> model.saveTask(draft, { finish() })
+                else -> model.saveTask(draft, finishAfterSave)
             }
         }
     }
@@ -123,7 +127,7 @@ internal fun TaskEditor(
                 task.completed -> R.string.reopen_task
                 else -> R.string.task_mark_done
             }, enabled = !draft.saving && (task != null || draft.title.isNotBlank())) {
-                model.saveTask(draft, { finish() }, completion = task?.let { !it.completed })
+                model.saveTask(draft, finishAfterSave, completion = task?.let { !it.completed })
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
