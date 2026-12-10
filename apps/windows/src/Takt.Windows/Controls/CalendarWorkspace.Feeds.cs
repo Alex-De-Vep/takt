@@ -1,3 +1,4 @@
+using Takt.Windows.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Takt.Core.Calendar;
@@ -39,21 +40,21 @@ public sealed partial class CalendarWorkspace
 
     private async Task AddSubscriptionAsync(string scope)
     {
-        var name = new TextBox { Header = "Name", MaxLength = 256 };
-        var address = new PasswordBox { Header = "Calendar link", MaxLength = 8192 };
+        var name = new TextBox { Header = LabelExtension.Get("Name"), MaxLength = 256 };
+        var address = new PasswordBox { Header = LabelExtension.Get("Calendar link"), MaxLength = 8192 };
         var status = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Error };
         var text = new TextBlock
         {
-            Text = "Paste an iCal subscription link from your calendar provider. Treat private links like passwords.",
+            Text = LabelExtension.Get("Paste an iCal subscription link from your calendar provider. Treat private links like passwords."),
             TextWrapping = TextWrapping.Wrap
         };
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = "Subscribe to a calendar",
+            Title = LabelExtension.Get("Subscribe to a calendar"),
             Content = new StackPanel { Spacing = 12, Children = { text, name, address, status } },
-            PrimaryButtonText = "Subscribe",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = LabelExtension.Get("Subscribe"),
+            CloseButtonText = LabelExtension.Get("Cancel"),
             DefaultButton = ContentDialogButton.Close
         };
         var token = (subscriptionScope ??= new()).Token;
@@ -132,7 +133,7 @@ public sealed partial class CalendarWorkspace
                 Notice("Subscriptions could not refresh", "Previous calendar contents are still available. Check the connection or replace an expired link.", InfoBarSeverity.Warning);
             else if (force)
                 Notice("External calendars", attempted > 0 ? "Subscriptions are up to date." : "Add a subscription from Calendar settings.", InfoBarSeverity.Success);
-            else if (attempted > 0 && CalendarNotice.Title == "Subscriptions could not refresh")
+            else if (attempted > 0 && CalendarNotice.Title == LabelExtension.Get("Subscriptions could not refresh"))
                 CalendarNotice.IsOpen = false;
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }

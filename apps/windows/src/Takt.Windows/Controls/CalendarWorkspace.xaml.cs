@@ -1,3 +1,4 @@
+using Takt.Windows.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -51,7 +52,6 @@ public sealed partial class CalendarWorkspace : UserControl
     {
         bool changed = workspace != nextWorkspace;
         workspace = nextWorkspace; taskId = selectedTaskId; taskTitle = selectedTaskTitle;
-        ForTaskButton.IsEnabled = taskId is not null;
         if (changed)
         {
             ResetSubscriptionScope();
@@ -132,7 +132,7 @@ public sealed partial class CalendarWorkspace : UserControl
             var contents = new StackPanel { Spacing = 6 };
             if (count > 1) contents.Children.Add(new TextBlock { Text = day.ToString("ddd, d MMM", CultureInfo.CurrentCulture), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
             var events = instances.Where(e => CalendarDates.OccursOn(e, day, zone)).OrderByDescending(e => e.AllDay).ThenBy(e => e.Start).ToList();
-            if (events.Count == 0) contents.Children.Add(new TextBlock { Text = "No events", Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
+            if (events.Count == 0) contents.Children.Add(new TextBlock { Text = LabelExtension.Get("No events"), Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
             foreach (var entry in events) contents.Children.Add(EventButton(entry, day));
             var target = new Border { Child = contents, Padding = new Thickness(4, 8, 4, 12), MinHeight = 96, AllowDrop = count > 1, MinWidth = columns ? 220 : 0 };
             if (columns) target.Width = 240;
@@ -149,7 +149,7 @@ public sealed partial class CalendarWorkspace : UserControl
                     if (drag.Scope != workspace) return;
                     undo = moved;
                     await RefreshAsync(); Changed?.Invoke(this, EventArgs.Empty);
-                    var button = new Button { Content = "Undo move" }; button.Click += async (_, _) => await Run(UndoAsync);
+                    var button = new Button { Content = LabelExtension.Get("Undo move") }; button.Click += async (_, _) => await Run(UndoAsync);
                     CalendarNotice.ActionButton = button; Notice("Event moved", "The event's duration and absolute alerts were preserved.", InfoBarSeverity.Success);
                 });
             };
@@ -162,14 +162,14 @@ public sealed partial class CalendarWorkspace : UserControl
         var contents = new StackPanel { Spacing = 3 };
         contents.Children.Add(new TextBlock { Text = entry.Title, TextWrapping = TextWrapping.Wrap, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
         var start = TimeZoneInfo.ConvertTime(entry.Start, CalendarDates.TimeZone(zone)); var end = TimeZoneInfo.ConvertTime(entry.End, CalendarDates.TimeZone(zone));
-        string time = entry.AllDay ? "All day" : $"{start.ToString("t", CultureInfo.CurrentCulture)} – {end.ToString("t", CultureInfo.CurrentCulture)}";
-        var calendar = snapshot.Calendars.FirstOrDefault(c => c.Id == entry.CalendarId)?.Name ?? "Calendar";
+        string time = entry.AllDay ? LabelExtension.Get("All day") : $"{start.ToString("t", CultureInfo.CurrentCulture)} – {end.ToString("t", CultureInfo.CurrentCulture)}";
+        var calendar = snapshot.Calendars.FirstOrDefault(c => c.Id == entry.CalendarId)?.Name ?? LabelExtension.Get("Calendar");
         contents.Children.Add(new TextBlock { Text = time + " · " + calendar, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
-        if (entry.Recurring) contents.Children.Add(new TextBlock { Text = "Recurring · View only", FontSize = 12 });
-        else if (entry.ReadOnly) contents.Children.Add(new TextBlock { Text = entry.Connected is not null ? "View only" :
+        if (entry.Recurring) contents.Children.Add(new TextBlock { Text = LabelExtension.Get("Recurring · View only"), FontSize = 12 });
+        else if (entry.ReadOnly) contents.Children.Add(new TextBlock { Text = LabelExtension.Get(entry.Connected is not null ? "View only" :
             snapshot.Calendars.Any(item => item.Id == entry.CalendarId && item.Feed is not null)
-                ? "Subscription · View only" : "Imported snapshot · View only", FontSize = 12 });
-        var button = new Button { Content = contents, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, CanDrag = entry.CanEdit && entry.Connected is null && mode != CalendarAgendaMode.Day };
+                ? "Subscription · View only" : "Imported snapshot · View only"), FontSize = 12 });
+        var button = new Button { Content = contents, BorderThickness = new Thickness(3, 0, 0, 0), BorderBrush = (Brush)Resources["SectionAccent"], HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, CanDrag = entry.CanEdit && entry.Connected is null && mode != CalendarAgendaMode.Day };
         AutomationProperties.SetName(button, entry.Title + ", " + time);
         button.Click += async (_, _) => await Run(async () =>
         {
@@ -190,7 +190,7 @@ public sealed partial class CalendarWorkspace : UserControl
         var card = new StackPanel { Spacing = 2 }; card.Children.Add(button);
         if (entry.TaskId is not null)
         {
-            var linked = new HyperlinkButton { Content = "Open linked task", Padding = new Thickness(8, 2, 8, 2), HorizontalAlignment = HorizontalAlignment.Left };
+            var linked = new HyperlinkButton { Content = LabelExtension.Get("Open linked task"), Padding = new Thickness(8, 2, 8, 2), HorizontalAlignment = HorizontalAlignment.Left };
             linked.Click += (_, _) => { if (cardScope == workspace) TaskRequested?.Invoke(this, new(cardScope, entry.TaskId)); };
             card.Children.Add(linked);
         }
@@ -208,7 +208,7 @@ public sealed partial class CalendarWorkspace : UserControl
     private void Density(CalendarViewDayItem item)
     {
         var date = DateOnly.FromDateTime(item.Date.DateTime); int count = instances.Count(e => CalendarDates.OccursOn(e, date, zone));
-        var accent = (global::Windows.UI.Color)Application.Current.Resources["SystemAccentColor"];
+        var accent = ((SolidColorBrush)Resources["SectionAccent"]).Color;
         item.SetDensityColors(Enumerable.Repeat(accent, Math.Min(count, 5)).ToList());
     }
     private void Month_DayItemChanging(CalendarView sender, CalendarViewDayItemChangingEventArgs args)
@@ -232,12 +232,13 @@ public sealed partial class CalendarWorkspace : UserControl
     private async void Next_Click(object sender, RoutedEventArgs args) { selected = selected.AddDays((int)mode); SetMonthSelection(); await Run(RefreshAsync); }
     private async void Today_Click(object sender, RoutedEventArgs args) { selected = DateOnly.FromDateTime(DateTime.Today); SetMonthSelection(); await Run(RefreshAsync); }
     private async void NewEvent_Click(object sender, RoutedEventArgs args) => await Run(() => EditAsync(CalendarEntry.Create(snapshot.DefaultCalendarId, "", selected), null));
-    private async void ForTask_Click(object sender, RoutedEventArgs args) { if (taskId is not null) await Run(() => ScheduleTaskAsync(taskId, taskTitle ?? "Task")); }
+    public event EventHandler? CloseRequested;
+    private void Close_Click(object sender, RoutedEventArgs args) => CloseRequested?.Invoke(this, EventArgs.Empty);
     private async void Settings_Click(object sender, RoutedEventArgs args) => await Run(ShowSettingsAsync);
     private void Notice(string title, string message, InfoBarSeverity severity = InfoBarSeverity.Error)
     {
         if (title != "Event moved") CalendarNotice.ActionButton = null;
-        CalendarNotice.Title = title; CalendarNotice.Message = message; CalendarNotice.Severity = severity; CalendarNotice.IsOpen = true;
+        CalendarNotice.Title = LabelExtension.Get(title); CalendarNotice.Message = LabelExtension.Get(message); CalendarNotice.Severity = severity; CalendarNotice.IsOpen = true;
     }
     private async Task Run(Func<Task> action)
     {
