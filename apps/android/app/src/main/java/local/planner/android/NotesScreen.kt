@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -244,6 +246,7 @@ internal fun NoteEditor(
     openChat: (String) -> Unit,
 ) {
     val original = draft.original?.document
+    val fieldPadding = PaddingValues(vertical = 16.dp)
     val labelTarget = original?.let { LabelTarget(LabelTargetKind.note, it.id) }
     val removed = original?.deletedAt != null
     val formatted = original?.document?.isNotEmpty() == true
@@ -317,17 +320,12 @@ internal fun NoteEditor(
     }
     BackHandler(onBack = finish)
     Scaffold(
+        modifier = Modifier.imePadding(),
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(if (original == null) R.string.new_note else R.string.note)) },
                 navigationIcon = { ActionIcon(R.drawable.ic_back, R.string.back, enabled = !draft.saving, onClick = finish) },
-                actions = {
-                    if (labelTarget != null && !removed) FolderLabelAction(
-                        library, labels, original.summary.folderId, model, target = labelTarget, enabled = editing,
-                        selectedTint = NoteActionColor,
-                    )
-                },
             )
         },
         bottomBar = {
@@ -348,13 +346,14 @@ internal fun NoteEditor(
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            val contentInset = Modifier.padding(horizontal = 20.dp)
             Column(
                 Modifier.widthIn(max = 720.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, top = 12.dp, end = 20.dp, bottom = 20.dp),
+                    .padding(top = 12.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                draft.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                draft.error?.let { Text(stringResource(it), contentInset, color = MaterialTheme.colorScheme.error) }
+                Column(contentInset, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box {
                         TextButton(
                             onClick = { folders = true },
@@ -362,11 +361,14 @@ internal fun NoteEditor(
                             contentPadding = PaddingValues(end = 12.dp, top = 8.dp, bottom = 8.dp),
                             colors = ButtonDefaults.textButtonColors(contentColor = NoteActionColor),
                         ) {
-                            Glyph(R.drawable.ic_folder, tint = LocalContentColor.current)
-                            Text(
-                                currentFolder?.text("name") ?: stringResource(R.string.note_missing_folder),
-                                Modifier.padding(start = 8.dp),
-                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    currentFolder?.text("name") ?: stringResource(R.string.note_missing_folder),
+                                    Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                                Glyph(R.drawable.ic_folder, tint = LocalContentColor.current)
+                            }
                         }
                         DropdownMenu(expanded = folders, onDismissRequest = { folders = false }) {
                             DropdownMenuItem(text = { Text(stringResource(R.string.note_missing_folder)) }, onClick = {
@@ -384,11 +386,15 @@ internal fun NoteEditor(
                     PlannerTextField(
                         draft.title, { draft.title = it }, Modifier.fillMaxWidth().focusOnEntry(original == null && !draft.opensForRecording),
                         placeholder = R.string.note_title, enabled = !draft.saving, readOnly = !editing,
-                        textStyle = MaterialTheme.typography.headlineSmall,
+                        textStyle = MaterialTheme.typography.headlineSmall, contentPadding = fieldPadding,
+                        keyboardOptions = sentenceKeyboardOptions,
                     )
                     if (labelTarget != null) FolderLabelChips(labels.forTarget(labelTarget))
                 }
-                if (!removed) Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!removed) Row(
+                    Modifier.padding(horizontal = 8.dp).horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     if (voice.clip == null && !recording) {
                         ActionIcon(R.drawable.ic_waveform, R.string.voice_start, enabled = editing) {
                             beginRecording()
@@ -400,6 +406,10 @@ internal fun NoteEditor(
                             tint = if (draft.pinned) NoteActionColor else MaterialTheme.colorScheme.onSurface,
                             enabled = editing,
                         ) { draft.pinned = !draft.pinned }
+                        FolderLabelAction(
+                            library, labels, original.summary.folderId, model, target = labelTarget, enabled = editing,
+                            selectedTint = NoteActionColor,
+                        )
                         ActionIcon(R.drawable.ic_assistant, R.string.open_context_chat, enabled = editing && !draft.transcribing) {
                             if (draft.dirty || draft.persisting) model.saveNote(draft, done = openChat)
                             else {
@@ -415,26 +425,31 @@ internal fun NoteEditor(
                         ActionIcon(R.drawable.ic_delete, R.string.note_move_to_trash, enabled = editing) { confirmTrash = true }
                     }
                 }
-                if (formatted) {
-                    Text(stringResource(R.string.note_formatted_preview), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
-                }
-                val voiceCard: @Composable () -> Unit = {
-                    if (!removed) {
-                        NoteVoiceControls(draft, model, editable = editing && !formatted && (!sharedEditor || sharedFormat))
+                Column(contentInset, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (formatted) {
+                        Text(stringResource(R.string.note_formatted_preview), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                }
-                if (sharedEditor) {
-                    SharedNoteEditor(draft, editable = editing && sharedFormat, beforeBody = voiceCard)
-                } else {
-                    voiceCard()
-                    if (formatted || removed) {
-                        SelectionContainer {
-                            Text(draft.text.replace("\uFFFC", ""), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                    val voiceCard: @Composable () -> Unit = {
+                        if (!removed) {
+                            NoteVoiceControls(draft, model, editable = editing && !formatted && (!sharedEditor || sharedFormat))
                         }
+                    }
+                    if (sharedEditor) {
+                        SharedNoteEditor(draft, editable = editing && sharedFormat, beforeBody = voiceCard)
                     } else {
-                        PlannerTextField(draft.text, { draft.text = it }, Modifier.fillMaxWidth(), placeholder = R.string.note_text,
-                            minLines = 4, enabled = !draft.saving, readOnly = !editing)
+                        voiceCard()
+                        if (formatted || removed) {
+                            SelectionContainer {
+                                Text(draft.text.replace("\uFFFC", ""), Modifier.padding(vertical = 8.dp))
+                            }
+                        } else {
+                            EditorBodyField(
+                                draft.text, { draft.text = it }, Modifier.fillMaxWidth(), placeholder = R.string.note_text,
+                                minLines = 4, enabled = !draft.saving, readOnly = !editing,
+                                contentPadding = fieldPadding, keyboardOptions = sentenceKeyboardOptions,
+                            )
+                        }
                     }
                 }
             }

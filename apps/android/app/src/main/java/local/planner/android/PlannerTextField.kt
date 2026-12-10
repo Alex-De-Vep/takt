@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.WindowInsets
@@ -22,6 +23,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,9 +42,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+
+internal val sentenceKeyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
 
 @Composable
 internal fun PlannerTextField(
@@ -107,6 +114,59 @@ internal fun PlannerTextField(
 }
 
 @Composable
+internal fun EditorBodyField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    @StringRes placeholder: Int,
+    enabled: Boolean,
+    readOnly: Boolean = false,
+    minLines: Int = 1,
+    contentPadding: PaddingValues = PaddingValues(16.dp),
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+) {
+    val name = stringResource(placeholder)
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val requester = remember { BringIntoViewRequester() }
+    var editingValue by remember { mutableStateOf(TextFieldValue(value)) }
+    val fieldValue = if (editingValue.text == value) editingValue else editingValue.copy(text = value)
+    SideEffect { if (editingValue != fieldValue) editingValue = fieldValue }
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val cursor = layout?.takeIf { it.layoutInput.text.text == value }?.getCursorRect(fieldValue.selection.end)
+    val keyboardHeight = WindowInsets.ime.getBottom(LocalDensity.current)
+    val editing = focused && enabled && !readOnly
+    LaunchedEffect(editing, cursor, keyboardHeight) {
+        if (editing && cursor != null) requester.bringIntoView(cursor)
+    }
+
+    val colors = plannerTextFieldColors()
+    val style = MaterialTheme.typography.bodyLarge
+    BasicTextField(
+        value = fieldValue,
+        onValueChange = {
+            editingValue = it
+            if (it.text != value) onValueChange(it.text)
+        },
+        modifier = modifier.defaultMinSize(minHeight = 48.dp).semantics { contentDescription = name },
+        enabled = enabled, readOnly = readOnly, minLines = minLines, onTextLayout = { layout = it },
+        keyboardOptions = keyboardOptions,
+        textStyle = style.copy(color = if (enabled) colors.unfocusedTextColor else colors.disabledTextColor),
+        interactionSource = interaction, cursorBrush = SolidColor(colors.cursorColor),
+        decorationBox = { input ->
+            TextFieldDefaults.DecorationBox(
+                value = value,
+                // Cursor coordinates are relative to the inner text, inside the decoration padding.
+                innerTextField = { Box(Modifier.bringIntoViewRequester(requester)) { input() } },
+                enabled = enabled, singleLine = false, visualTransformation = VisualTransformation.None,
+                interactionSource = interaction, colors = colors, contentPadding = contentPadding,
+                placeholder = { Text(name, Modifier.clearAndSetSemantics {}, style = style) },
+            )
+        },
+    )
+}
+
+@Composable
 internal fun OptionalEditorField(
     value: String,
     onValueChange: (String) -> Unit,
@@ -118,35 +178,20 @@ internal fun OptionalEditorField(
     val initiallyFilled = rememberSaveable { value.isNotEmpty() }
     var added by rememberSaveable { mutableStateOf(false) }
     if (initiallyFilled || added || value.isNotEmpty()) {
-        EditorDetailField(value, onValueChange, placeholder, enabled, focusOnEntry = added, readOnly = readOnly)
+        var focused by remember { mutableStateOf(false) }
+        PlannerTextField(
+            value, onValueChange,
+            Modifier.fillMaxWidth().onFocusChanged { focused = it.hasFocus }
+                .revealAboveKeyboard(focused).focusOnEntry(added),
+            placeholder = placeholder, enabled = enabled, readOnly = readOnly,
+            maxLines = if (readOnly) Int.MAX_VALUE else 6,
+        )
     } else if (!readOnly) {
         TextButton(onClick = { added = true }, enabled = enabled) {
             Icon(painterResource(R.drawable.ic_add), contentDescription = null)
             Text(stringResource(addLabel), Modifier.padding(start = 8.dp))
         }
     }
-}
-
-@Composable
-internal fun EditorDetailField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    @StringRes placeholder: Int,
-    enabled: Boolean,
-    focusOnEntry: Boolean,
-    readOnly: Boolean = false,
-    modifier: Modifier = Modifier,
-    contentPadding: PaddingValues? = null,
-) {
-    var focused by remember { mutableStateOf(false) }
-    PlannerTextField(
-        value, onValueChange,
-        modifier.fillMaxWidth().onFocusChanged { focused = it.hasFocus }
-            .revealAboveKeyboard(focused).focusOnEntry(focusOnEntry),
-        placeholder = placeholder, enabled = enabled, readOnly = readOnly,
-        maxLines = if (readOnly) Int.MAX_VALUE else 6,
-        contentPadding = contentPadding,
-    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)

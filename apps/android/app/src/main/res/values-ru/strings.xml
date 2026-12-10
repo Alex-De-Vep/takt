@@ -27,6 +27,8 @@
     <string name="task_title">Название</string>
     <string name="description">Описание</string>
     <string name="add_description">Добавить описание</string>
+    <string name="show_description">Показать описание</string>
+    <string name="hide_description">Скрыть описание</string>
     <string name="show_in_today">Показывать в «Сегодня»</string>
     <string name="deadline">Срок</string>
     <string name="choose_date">Выбрать дату</string>
@@ -38,7 +40,7 @@
     <string name="checklist">Подзадачи</string>
     <string name="item_title">Подзадача</string>
     <string name="add_item">Добавить подзадачу</string>
-    <string name="edit_item">Изменить подзадачу</string>
+    <string name="hide_item_input">Скрыть пустое поле подзадачи</string>
     <string name="delete_item">Удалить подзадачу</string>
     <string name="save">Сохранить</string>
     <string name="folder_labels">Ярлыки</string>

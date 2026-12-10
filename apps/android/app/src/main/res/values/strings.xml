@@ -27,6 +27,8 @@
     <string name="task_title">Title</string>
     <string name="description">Description</string>
     <string name="add_description">Add description</string>
+    <string name="show_description">Show description</string>
+    <string name="hide_description">Hide description</string>
     <string name="show_in_today">Show in Today</string>
     <string name="deadline">Deadline</string>
     <string name="choose_date">Choose date</string>
@@ -38,7 +40,7 @@
     <string name="checklist">Checklist</string>
     <string name="item_title">Checklist item</string>
     <string name="add_item">Add item</string>
-    <string name="edit_item">Edit item</string>
+    <string name="hide_item_input">Hide empty subtask field</string>
     <string name="delete_item">Delete item</string>
     <string name="save">Save</string>
     <string name="folder_labels">Labels</string>

@@ -1,5 +1,6 @@
 package local.planner.android
 
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -92,20 +93,25 @@ class FolderLabelsTest {
     }
 
     @Test
-    fun retryingNewTaskLabelsUsesTheSavedTaskAndKeepsTheSelection() {
+    fun retryingNewTaskLabelsUsesTheSavedTaskAndKeepsTheSelection() = runBlocking {
         val draft = TaskDraft("workspace", null, source, false)
         val id = draft.id
         draft.title = "Task"
-        draft.newItems = listOf("First step")
+        draft.checklist.add("First step")
         draft.selectLabel(label.id, true, emptySet())
 
         val saved = Entity(id, "task", mapOf("title" to value("Task"), "placement" to placement(source)))
+        draft.checklist.flush(listOf(Edit(id, "task", "create", saved.fields))) { edits ->
+            val item = edits.last()
+            listOf(Entity(item.id, item.type, item.fields))
+        }
         draft.acceptSavedTask(saved, source)
 
         assertEquals(id, draft.id)
         assertEquals(saved, draft.original)
         assertEquals(null, draft.editingTaskId)
-        assertTrue(draft.newItems.isEmpty())
+        assertFalse(draft.checklist.hasChanges)
+        assertEquals("First step", draft.checklist.items.single().text("title"))
         assertTrue(draft.dirty)
         val target = LabelTarget(LabelTargetKind.task, id)
         assertEquals(listOf(label), base.updateAssignments(target, draft.location, draft.labelChanges).forTarget(target))

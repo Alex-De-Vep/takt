@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -53,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -60,6 +62,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -74,7 +78,7 @@ internal fun TaskEditor(
     library: Library, task: Entity?, section: String, labels: FolderLabelArchive, model: PlannerModel, snackbar: SnackbarHostState,
     onCreated: (String) -> Unit, openChat: (String) -> Unit, close: () -> Unit,
 ) {
-    val draft = remember { model.openDraft(library, task, section) }
+    val draft = remember(library.workspace, task?.id) { model.openDraft(library, task, section) }
     val labelTarget = LabelTarget(LabelTargetKind.task, draft.id)
     val deadline = draft.deadline
     val activeLocation = draft.location.takeIf { it in listOf("inbox", "week", "month") ||
@@ -82,18 +86,14 @@ internal fun TaskEditor(
     val labelFolder = activeLocation.takeIf { key -> library.folders.any { it.id == key } }
     val stageLabels = task == null || draft.location != draft.originalLocation || draft.labelChanges.isNotEmpty()
     val previewLabels = labels.updateAssignments(labelTarget, labelFolder, draft.labelChanges)
-    var action by rememberSaveable { mutableStateOf<String?>(null) }
-    var folderMenu by remember { mutableStateOf(false) }
-    val hadDescription = rememberSaveable { draft.description.isNotEmpty() }
-    var addingDescription by rememberSaveable { mutableStateOf(false) }
-    val showDescription = hadDescription || addingDescription || draft.description.isNotEmpty()
-    val descriptionFocus = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    val openChecklistEditor: (ChecklistTarget, String) -> Unit = { target, title ->
-        if (draft.checklistEdit?.target != target && model.finishChecklistEdit(draft)) {
-            draft.checklistEdit = ChecklistEdit(target, title)
-        }
-    }
+    var action by rememberSaveable(draft.id) { mutableStateOf<String?>(null) }
+    var folderMenu by remember(draft.id) { mutableStateOf(false) }
+    val hasDescription = draft.description.isNotBlank()
+    var descriptionExpanded by rememberSaveable(draft.id) { mutableStateOf(hasDescription) }
+    val showDescription = hasDescription || descriptionExpanded
+    var focusDescription by remember(draft.id) { mutableStateOf(false) }
+    val checklist = draft.checklist
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { model.autosaveChecklist(draft) }
 
     val finish = {
         model.closeDraft()
@@ -161,6 +161,7 @@ internal fun TaskEditor(
                         placeholder = R.string.task_title, enabled = !draft.saving,
                         textStyle = MaterialTheme.typography.headlineSmall,
                         contentPadding = PaddingValues(vertical = 8.dp),
+                        keyboardOptions = sentenceKeyboardOptions,
                     )
                     FolderLabelChips(previewLabels.forTarget(labelTarget))
                 }
@@ -170,6 +171,30 @@ internal fun TaskEditor(
                     Modifier.padding(horizontal = 8.dp).horizontalScroll(rememberScrollState()),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val descriptionAction = when {
+                        hasDescription -> R.string.description
+                        showDescription -> R.string.hide_description
+                        else -> R.string.show_description
+                    }
+                    IconToggleButton(showDescription, { visible ->
+                        descriptionExpanded = visible
+                        focusDescription = visible
+                    }, enabled = !draft.saving && !hasDescription) {
+                        Glyph(R.drawable.ic_list, stringResource(descriptionAction), if (showDescription) accent else inactive)
+                    }
+                    if (checklist.items.isEmpty()) {
+                        val input = checklist.input
+                        ActionIcon(R.drawable.ic_add_subtask, if (input == null) R.string.add_item else R.string.hide_item_input,
+                            inactive, enabled = !draft.saving) {
+                            if (input == null) checklist.startAdding() else checklist.endEditing(input.id)
+                        }
+                    } else {
+                        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                            Glyph(R.drawable.ic_add_subtask, stringResource(R.string.checklist), accent)
+                        }
+                    }
+                    ActionIcon(R.drawable.ic_calendar, R.string.choose_date, if (deadline != null) accent else inactive,
+                        enabled = !draft.saving) { action = "date" }
                     IconToggleButton(draft.focused, { draft.focused = it }, enabled = !draft.saving) {
                         Glyph(
                             if (draft.focused) R.drawable.ic_star else R.drawable.ic_star_outline,
@@ -177,48 +202,33 @@ internal fun TaskEditor(
                             if (draft.focused) taskFocusColor() else inactive,
                         )
                     }
-                    ActionIcon(
-                        R.drawable.ic_list, if (showDescription) R.string.description else R.string.add_description,
-                        if (showDescription) accent else inactive, enabled = !draft.saving,
-                    ) {
-                        if (showDescription) {
-                            if (descriptionFocus.requestFocus()) keyboard?.show()
-                        } else {
-                            addingDescription = true
-                        }
-                    }
-                    ActionIcon(R.drawable.ic_add_subtask, R.string.add_item, inactive, enabled = !draft.saving) {
-                        openChecklistEditor(ChecklistTarget.Add, "")
-                    }
-                    if (task != null || labelFolder != null) FolderLabelAction(
+                    FolderLabelAction(
                         library, previewLabels, labelFolder, model, target = labelTarget, enabled = !draft.saving,
-                        manageLabels = task != null,
+                        manageLabels = task != null, showWhenUnavailable = true,
                         onSelectionChange = if (stageLabels) {
                             { id, selected -> draft.selectLabel(id, selected, labels.assignments[labelTarget].orEmpty()) }
                         } else null,
                     )
-                    ActionIcon(R.drawable.ic_calendar, R.string.choose_date, if (deadline != null) accent else inactive,
-                        enabled = !draft.saving) { action = "date" }
-                    if (task != null) {
-                        ActionIcon(R.drawable.ic_assistant, R.string.open_context_chat, inactive, enabled = !draft.saving) {
-                            val go = {
-                                finish()
-                                openChat(task.id)
-                            }
-                            if (draft.dirty) model.saveTask(draft, { go() }) else go()
+                    val savedActionTint = if (task == null) inactive.copy(alpha = 0.38f) else inactive
+                    ActionIcon(R.drawable.ic_assistant, R.string.open_context_chat, savedActionTint, enabled = task != null && !draft.saving) {
+                        val go = {
+                            finish()
+                            openChat(draft.id)
                         }
-                        ActionIcon(R.drawable.ic_delete, R.string.delete_task, inactive, enabled = !draft.saving) {
-                            action = "delete"
-                        }
+                        if (draft.dirty) model.saveTask(draft, { go() }) else go()
+                    }
+                    ActionIcon(R.drawable.ic_delete, R.string.delete_task, savedActionTint, enabled = task != null && !draft.saving) {
+                        action = "delete"
                     }
                 }
                 Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (showDescription) {
-                        EditorDetailField(
-                            draft.description, { draft.description = it }, R.string.description,
-                            enabled = !draft.saving, focusOnEntry = addingDescription,
-                            modifier = Modifier.focusRequester(descriptionFocus),
+                        EditorBodyField(
+                            draft.description, { draft.description = it },
+                            Modifier.fillMaxWidth().focusOnEntry(focusDescription),
+                            placeholder = R.string.description, enabled = !draft.saving,
                             contentPadding = PaddingValues(vertical = 8.dp),
+                            keyboardOptions = sentenceKeyboardOptions,
                         )
                     }
                     if (deadline != null) {
@@ -238,50 +248,7 @@ internal fun TaskEditor(
                             )
                         }
                     }
-                    val items = task?.let { library.items(it.id) }.orEmpty()
-                    val checklistEdit = draft.checklistEdit
-                    if (items.isNotEmpty() || draft.newItems.isNotEmpty() || checklistEdit != null) {
-                        Text(stringResource(R.string.checklist), style = MaterialTheme.typography.titleMedium)
-                    }
-                    if (checklistEdit?.target == ChecklistTarget.Add) InlineChecklistEditor(checklistEdit, draft, model)
-                    items.forEach { item ->
-                        key(item.id) {
-                            val target = ChecklistTarget.Saved(item.id)
-                            if (checklistEdit?.target == target) {
-                                InlineChecklistEditor(checklistEdit, draft, model)
-                            } else {
-                                val itemTitle = draft.itemTitles[item.id] ?: item.text("title").orEmpty()
-                                val edit = { openChecklistEditor(target, itemTitle) }
-                                Row(verticalAlignment = Alignment.Top) {
-                                    Checkbox(item.flag("isCompleted"), { model.toggleItem(item) }, Modifier.semantics {
-                                        contentDescription = itemTitle
-                                    }, enabled = !draft.saving)
-                                    Text(itemTitle, Modifier.weight(1f).clickable(enabled = !draft.saving, onClick = edit)
-                                        .padding(vertical = 12.dp))
-                                    ActionIcon(R.drawable.ic_edit, R.string.edit_item, enabled = !draft.saving, onClick = edit)
-                                    ActionIcon(R.drawable.ic_delete, R.string.delete_item, enabled = !draft.saving) { model.remove(item) }
-                                }
-                            }
-                        }
-                    }
-                    draft.newItems.forEachIndexed { index, text ->
-                        val target = ChecklistTarget.Draft(index)
-                        if (checklistEdit?.target == target) {
-                            InlineChecklistEditor(checklistEdit, draft, model)
-                        } else {
-                            val edit = { openChecklistEditor(target, text) }
-                            Row(verticalAlignment = Alignment.Top) {
-                                Text(text, Modifier.weight(1f).clickable(enabled = !draft.saving, onClick = edit)
-                                    .padding(vertical = 12.dp))
-                                ActionIcon(R.drawable.ic_edit, R.string.edit_item, enabled = !draft.saving, onClick = edit)
-                                ActionIcon(R.drawable.ic_delete, R.string.delete_item, enabled = !draft.saving) {
-                                    if (model.finishChecklistEdit(draft)) {
-                                        draft.newItems = draft.newItems.filterIndexed { i, _ -> i != index }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    TaskChecklistSection(draft, model)
                 }
             }
         }
@@ -291,7 +258,7 @@ internal fun TaskEditor(
     when (action) {
         "discard" -> Confirm(R.string.discard_title, R.string.discard_hint, R.string.discard, dismiss, finish)
         "delete" -> if (task != null) {
-            Confirm(R.string.delete_task, R.string.delete_task_hint, R.string.delete, dismiss) { model.remove(task, finish) }
+            Confirm(R.string.delete_task, R.string.delete_task_hint, R.string.delete, dismiss) { model.deleteTask(draft, finish) }
         }
         "date" -> PickDate(deadline?.agendaDate(), dismiss) { date ->
             val zone = ZoneId.systemDefault()
@@ -311,19 +278,55 @@ internal fun TaskEditor(
 }
 
 @Composable
-private fun InlineChecklistEditor(edit: ChecklistEdit, draft: TaskDraft, model: PlannerModel) {
-    Column(Modifier.revealAboveKeyboard()) {
-        PlannerTextField(
-            edit.text, { draft.checklistEdit = edit.copy(text = it) }, Modifier.fillMaxWidth().focusOnEntry(true),
-            placeholder = R.string.item_title, enabled = !draft.saving, minLines = 2, maxLines = 6,
-            contentPadding = PaddingValues(vertical = 8.dp),
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = { draft.checklistEdit = null }, enabled = !draft.saving) {
-                Text(stringResource(R.string.cancel))
+private fun TaskChecklistSection(draft: TaskDraft, model: PlannerModel) {
+    val checklist = draft.checklist
+    val items = checklist.items
+    val input = checklist.input
+    val keyboard = LocalSoftwareKeyboardController.current
+    val rows = if (input != null && items.none { it.id == input.id }) {
+        items + Entity(input.id, "checklistItem")
+    } else items
+    if (rows.isEmpty() && !checklist.writeFailed) return
+    Text(stringResource(R.string.checklist), style = MaterialTheme.typography.titleMedium)
+    Column {
+        rows.forEach { item ->
+            key(item.id) {
+                val title = item.text("title")
+                val enabled = !draft.saving
+                Row(verticalAlignment = Alignment.Top) {
+                    Checkbox(item.flag("isCompleted"), { checked ->
+                        model.editChecklist(draft) { setCompleted(item.id, checked) }
+                    }, Modifier.semantics { contentDescription = title.orEmpty() }, enabled = enabled && title != null)
+                    if (input?.id == item.id) {
+                        var hadFocus by remember { mutableStateOf(false) }
+                        EditorBodyField(input.text, { model.changeChecklistTitle(draft, item.id, it) },
+                            Modifier.weight(1f).onFocusChanged {
+                                if (hadFocus && !it.isFocused) checklist.endEditing(item.id)
+                                hadFocus = it.isFocused
+                            }.focusOnEntry(true),
+                            placeholder = R.string.item_title, enabled = enabled, contentPadding = PaddingValues(vertical = 8.dp),
+                            keyboardOptions = sentenceKeyboardOptions,
+                        )
+                    } else {
+                        Text(title.orEmpty(), Modifier.weight(1f)
+                            .clickable(enabled = enabled) { checklist.startEditing(item.id) }
+                            .padding(vertical = 12.dp))
+                    }
+                    ActionIcon(R.drawable.ic_delete, R.string.delete_item, enabled = enabled && title != null) {
+                        model.editChecklist(draft) { remove(item.id) }
+                    }
+                }
             }
-            TextButton(onClick = { model.finishChecklistEdit(draft) }, enabled = !draft.saving && edit.text.isNotBlank()) {
-                Text(stringResource(R.string.ok))
+        }
+        if (items.isNotEmpty()) {
+            ActionIcon(R.drawable.ic_add, R.string.add_item, enabled = !draft.saving) {
+                checklist.startAdding()
+                keyboard?.show()
+            }
+        }
+        if (checklist.writeFailed && draft.original != null) {
+            TextButton(onClick = { model.autosaveChecklist(draft) }, enabled = !draft.saving) {
+                Text(stringResource(R.string.retry))
             }
         }
     }
