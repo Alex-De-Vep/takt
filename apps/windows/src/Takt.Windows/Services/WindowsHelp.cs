@@ -1,3 +1,4 @@
+using Takt.Windows.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System.Text;
@@ -16,10 +17,13 @@ public static class WindowsHelp
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or DecoderFallbackException)
         {
             unavailable = true;
+            if (AppLanguage.IsRussian)
+                guide = "# Takt для Windows\n\n## Начало работы\n\nВыберите задачи или заметки в левой панели. Календарь и ИИ-чат открываются кнопками вверху.\n\n## Полное руководство\n\nЧтобы восстановить полный текст справки, установите актуальную сборку Takt для Windows.";
+            else
             guide = "# Takt for Windows\n\n## Getting started\n\nUse Tasks and Notes on the left. Open Calendar or AI chat from the top bar. The welcome screen can also be opened again from the app menu.\n\n## Your data\n\nTasks and current shared-format notes can synchronize with a Takt account. Windows calendar events and chat history stay on this device. AI requests need a configured API connection and your confirmation.\n\n## Bundled guide unavailable\n\nThe full guide could not be read from this installation. Install the current Windows package again to restore Help.md. Your library has not been changed.\n";
         }
         var sections = Sections(guide);
-        var picker = new ComboBox { Header = "Guide section", HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = new[] { "All sections" }.Concat(sections.Select(s => s.Title)).ToArray(), SelectedIndex = 0 };
+        var picker = new ComboBox { Header = LabelExtension.Get("Guide section"), HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = new[] { LabelExtension.Get("All sections") }.Concat(sections.Select(s => s.Title)).ToArray(), SelectedIndex = 0 };
         var content = new StackPanel { Spacing = 8, Padding = new Thickness(0, 0, 8, 8) };
         var reader = new ScrollViewer { Content = content, MaxHeight = 480, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         void Render()
@@ -30,28 +34,29 @@ public static class WindowsHelp
             reader.ChangeView(null, 0, null, true);
         }
         picker.SelectionChanged += (_, _) => Render(); Render();
-        var feedback = new TextBlock { Text = unavailable ? "Showing the short guide because the bundled file is unavailable." : "Select text to copy a paragraph, or copy the complete guide below.", TextWrapping = TextWrapping.Wrap, FontSize = 12 };
+        var feedback = new TextBlock { Text = LabelExtension.Get(unavailable ? "Showing the short guide because the bundled file is unavailable." : "Select text to copy a paragraph, or copy the complete guide below."), TextWrapping = TextWrapping.Wrap, FontSize = 12 };
         var dialog = new ContentDialog
         {
-            XamlRoot = root, Title = "Takt for Windows guide", PrimaryButtonText = "Copy guide", CloseButtonText = "Close", DefaultButton = ContentDialogButton.Close,
+            XamlRoot = root, Title = LabelExtension.Get("Takt for Windows guide"), PrimaryButtonText = LabelExtension.Get("Copy guide"), CloseButtonText = LabelExtension.Get("Close"), DefaultButton = ContentDialogButton.Close,
             Content = new Grid
             {
                 RowSpacing = 12, RowDefinitions = { new RowDefinition { Height = GridLength.Auto }, new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }, new RowDefinition { Height = GridLength.Auto } },
                 Children = { picker, reader, feedback }
             }
         };
-        var layout = (Grid)dialog.Content; Grid.SetRow(layout.Children[1], 1); Grid.SetRow(feedback, 2);
+        Grid.SetRow(reader, 1);
+        Grid.SetRow(feedback, 2);
         dialog.PrimaryButtonClick += (_, args) =>
         {
             args.Cancel = true;
-            try { var data = new DataPackage(); data.SetText(guide); Clipboard.SetContent(data); Clipboard.Flush(); feedback.Text = "The complete guide was copied."; }
-            catch (Exception) { feedback.Text = "The clipboard is unavailable. Select a paragraph and use Ctrl+C instead."; }
+            try { var data = new DataPackage(); data.SetText(guide); Clipboard.SetContent(data); Clipboard.Flush(); feedback.Text = LabelExtension.Get("The complete guide was copied."); }
+            catch (Exception) { feedback.Text = LabelExtension.Get("The clipboard is unavailable. Select a paragraph and use Ctrl+C instead."); }
         };
         await dialog.ShowAsync();
     }
     private static async Task<string> ReadAsync()
     {
-        string path = Path.Combine(AppContext.BaseDirectory, "Help.md");
+        string path = Path.Combine(AppContext.BaseDirectory, AppLanguage.IsRussian ? "Help.ru.md" : "Help.md");
         await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (file.Length > ByteLimit) throw new InvalidDataException("The bundled guide exceeds its size limit.");
         using var bytes = new MemoryStream(); byte[] block = new byte[8192];

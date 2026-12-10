@@ -25,7 +25,7 @@ Create a task with the new-task button or Ctrl+N. Select it to edit its title, d
 
 Use the folder picker or drag a task onto a custom folder to move it. Deleting a custom folder moves its tasks to Inbox. Dropping a task on Today changes its focus star without changing its folder.
 
-Delete in the task list immediately removes the selected task without another confirmation. The toolbar delete command asks for confirmation. Task deletion is separate from the notes' Recently Deleted section; check the selected task before using Delete.
+To delete the selected task and its subtasks immediately, click the trash button in the task editor or press Delete in the task list. If the task belongs to a synced account, the deletion also syncs to your other devices.
 
 ## Deadlines and reminders
 
@@ -42,7 +42,7 @@ Windows notifications must be enabled for Takt. The app refreshes a limited sche
 
 ## Notes
 
-Open All Notes, Unfiled Notes or the Notes view of a custom folder. Create a note with the new-note button or Ctrl+N, then edit its title and body. Notes save after a pause and before you switch to another note. Ctrl+S also saves the open editor.
+Open All Notes or the Notes view of a custom folder. Create a note with the new-note button or Ctrl+N, then edit its title and body. Notes save after a pause and before you switch to another note. Ctrl+S also saves the open editor.
 
 - Use the formatting toolbar for bold, italic, underline, headings, lists and checklists.
 - Add links with the link button. Insert image accepts common image files and saves a bounded PNG representation.
@@ -51,7 +51,7 @@ Open All Notes, Unfiled Notes or the Notes view of a custom folder. Create a not
 - Search within the current note section. Use the folder picker or drag a note to a folder to move it.
 - If concurrent changes cannot be saved as one version, Takt keeps a conflict copy instead of silently replacing your edits.
 
-This Windows version supports only the current shared note format, version 1, including inline images. It does not open or convert old note formats. Notes that use another format require a compatible current client; there is no legacy-note migration in Windows.
+Windows edits notes in shared format version 1, including inline images. A legacy note opens as a read-only preview when text is available. Its original content is preserved.
 
 ## Recently Deleted notes
 
@@ -66,17 +66,17 @@ Choose an editable note and start a voice recording from its toolbar. Pause, res
 Record system audio and microphone captures your microphone plus sound from applications on the current Windows output device. It is not limited to one browser tab. Takt asks for confirmation before this broader recording starts. Windows microphone privacy settings and available devices determine what can be captured.
 
 - You can keep several recordings with one note. Each recording is limited to 30 minutes.
-- Open a saved recording to play it, rename it, export WAV or open its folder in File Explorer.
+- Use the pencil on a recording card to rename it. The folder and trash icons reveal or delete the recording. You can save a WAV copy before sending audio.
 - Audio files remain on this Windows device. They are not included in task or note synchronization.
 - Stop recording before changing libraries or closing Takt.
 
-For transcription, configure a compatible transcription endpoint, model and API key in the notes menu. Starting transcription asks you to confirm the destination and upload. A provider may charge for the request.
+Choose a transcription model from a connected provider in Settings → Assistant or from the recording card. Before uploading, confirm the provider and model. A provider may charge for transcription.
 
-Long recordings are processed in segments. Finished segments are saved locally. After a failure, retry the unfinished segment, skip it, or keep the saved progress for later. A skipped segment is marked in the preview. Starting a new transcription clears segment progress only after confirmation; the recording and saved preview are kept.
+Long recordings are processed in segments. Follow progress on the card. After a failure you can continue or skip the affected segment. Completed segments are saved locally.
 
-Review or edit the saved transcript before appending it. The text goes to the recording's original note, even if another note was selected. The original note must still exist and be editable. Appended text can synchronize with the note; the audio and local progress files do not. Pause transcription before switching libraries.
+Open the transcript on the card and choose Insert into note. The text is added once to the original note. Audio and transcription progress stay on this device. Pause transcription before switching libraries.
 
-The Windows transcription connection currently supports OpenAI-compatible audio/transcriptions endpoints. It does not yet share every chat provider's transcription support or browser account sign-in.
+Open the model dropdown to see which models support transcription. GigaChat uses an audio attachment, Gemini accepts the recording inline, and compatible speech endpoints receive a WAV file. Takt requests removal of the GigaChat attachment after processing each segment.
 
 ## Calendar and time blocks
 
@@ -84,9 +84,9 @@ Open Calendar from the top bar. Select a day in the month view, then choose Day,
 
 - Use + Event to create an event. Set its title, start and end, optional all-day dates, location, notes and alerts.
 - Select an existing local event to edit it. Events can also be moved to another day by dragging; use Undo after a move when needed.
-- Choose a task and use Plan time or the calendar's For task button to create a linked time block.
+- Choose a task and use Plan time to create a linked time block.
 - One task can have several time blocks. Its editor lists them even when the calendar panel is hidden.
-- Deleting a task keeps its events; their task links are removed after the deletion is confirmed.
+- Deleting a task keeps its events and clears their links to the task.
 
 Takt events and task links stay in the open library on this Windows device. Connected Google Calendar and Outlook events are saved in the provider’s calendar and appear beside local events and iCal subscriptions.
 
@@ -114,22 +114,23 @@ Local event alerts use Windows notifications and a limited upcoming schedule. Th
 
 ## AI connections and models
 
-Open AI chat from the top bar, then open its connection settings. Settings also provides access to AI connections.
+Open Settings → Assistant → Connect AI provider, or use Connect in the empty chat panel. Choose a provider and follow its connection steps. A connected provider appears with a checkmark in Assistant settings. Its row opens the connection details.
 
-- Choose Continue with ChatGPT and authorize plan usage in your browser. Pick the models you want to use. Select an existing ChatGPT connection and choose Renew selected ChatGPT account to sign in again.
-- Choose Continue with OpenRouter and authorize in your browser. Pick accessible models and save the connection.
+- For ChatGPT, continue in the browser and authorize access. Open its connected row to renew the account.
+- For OpenRouter, authorize access in the browser or enter an API key.
 - For GitHub Copilot, install Node.js 22.12 or later. Select GitHub Copilot, choose Copy Copilot launch command, paste it in PowerShell, and sign in if prompted. Paste the local connection code and load its models. Keep the terminal open while chatting.
 - Select OpenAI API, Claude, Gemini, DeepSeek, Mistral, Grok, GLM, MiniMax API or MiniMax M Plan to enter the corresponding key. Select your region for QwenCloud or Kimi. LiteLLM and Custom API also accept a server address.
-- For YandexGPT Pro, enter the Cloud folder ID and its API key. The model catalog button offers the model in that folder. For GigaChat, enter the Authorization Key and choose the correct API edition. Windows must trust the provider’s certificate.
-- Load a catalog or enter model IDs supported by your account, then choose a model in the chat panel.
+- For YandexGPT Pro, enter the Cloud folder ID and its API key. For GigaChat, paste the Authorization Key from your GigaChat API project, choose its API edition and click Verify and connect below the fields. Takt includes the root certificate for GigaChat’s authorization and API servers.
+- For an API connection, choose Verify and connect. Takt checks access before adding the provider. Services without a catalog can require a short test message to a model. The form explains when the provider may charge for that request.
+- Under Models, open the Visible models dropdown. Each entry shows its chat and transcription capabilities. You can also choose an available model directly under Transcription model. That choice is saved immediately and added to your visible models. A speech-only model is available for recordings.
 
 Keys and tokens are protected for the current Windows user. Changing a connection’s provider, server, region or authentication settings requires entering the appropriate key. Model access depends on your provider and plan.
 
 ## Sending messages and context
 
-Write a message and select Send, or press Ctrl+Enter while the message field has focus. Send becomes Stop during generation. Stopping keeps any partial reply in the conversation. Use Copy on a message for its complete text, or select and copy just a fragment.
+Press Enter to send, or Shift+Enter to start a new line. During generation, the send button becomes Stop. The small copy icon on a message copies its full text. Select the model below the input.
 
-Folder, Task and Note context start unchecked. Check only the context you want to attach to your next message. Before sending, Takt shows the captured content, the destination provider and the selected model. Confirm Send message to proceed, or cancel to keep your draft.
+Above the input, attach the open task or note. Click its chip again to remove it. Attach a folder separately using the menu. A pinned folder follows the conversation. Its active and completed tasks, checklists and notes are available for the response. Large folders are read in parts.
 
 The provider receives your message, conversation history and chosen context. Earlier context remains part of that conversation's history even if you uncheck it for a later message. Start a new conversation when you want a fresh history.
 
@@ -139,7 +140,7 @@ AI messages are selectable text. Use New conversation to start another thread, o
 
 The assistant can propose tasks, task changes, notes, note changes and local calendar events. A proposal card is a draft, not an executed action.
 
-- Open Review change to inspect and edit the proposed fields before applying them.
+- A new task displays its title, description and subtasks in the chat. Choose Apply to create it. For edits, notes and events, use Review change.
 - Task deadlines remain independent of Today planning. Proposed subtasks are added to the task.
 - Note changes offer Append and Replace. Append keeps existing text, formatting and images. Replace changes the text and formatting while keeping existing images at the end.
 - Event proposals create events in the local Windows calendar.
@@ -185,14 +186,14 @@ Copy the receipt code after sending. If the request is interrupted, open the for
 - Ctrl+S: save the open editor.
 - Ctrl+Enter in the task workspace: complete or reopen the selected task.
 - Ctrl+Shift+S in the task workspace: add or remove the task from Today.
-- Ctrl+Enter in the chat message field: send a message or stop generation.
+- Enter in the chat message field sends. Shift+Enter starts a new line.
 - Delete in a task or note list: delete the selected task or move the selected note to Recently Deleted.
 - Enter in the subtask field: add a subtask. Shift+Enter keeps a line break.
-- Ctrl+C after selecting message or guide text: copy it. The task editor also has Copy whole task.
+- Press Ctrl+C to copy selected message or guide text.
 
 Drag a panel boundary to resize the list, editor or right panel. Its grab area is an invisible 16-DIP target; it does not add a visible stripe or hover highlight. Focus the resize control with the keyboard, then use Left or Right to resize, or Home to restore its default width.
 
-Narrow windows show the list or editor at a time and provide a Back button. Choose light, dark or system appearance in Settings. Application labels and this guide currently use English; native date and time controls follow Windows preferences.
+Narrow windows provide a Back button to switch between list and editor. Open Settings → Appearance to choose a light, dark or system theme. Select English, Russian or the Windows language in the same section. Changes apply immediately.
 
 ## When something needs attention
 
