@@ -25,8 +25,11 @@ public sealed record SharedNoteText([property: JsonRequired] int Version, [prope
         foreach (var span in Spans)
         {
             if (span is null) throw new InvalidDataException("Invalid note formatting range.");
-            if (span.Start < previous || span.End <= span.Start || span.End > text.Length || !Boundary(span.Start) || !Boundary(span.End) ||
-                span.Size is < 8 or > 72 || (span.Link is not null && !ValidLink(span.Link))) throw new InvalidDataException("Invalid note formatting ranges.");
+            if (span.Start < previous) throw new InvalidDataException("Overlapping or unsorted note formatting.");
+            if (span.End <= span.Start || span.End > text.Length || !Boundary(span.Start) || !Boundary(span.End)) throw new InvalidDataException("Note formatting extends beyond a text boundary.");
+            if (
+                span.Size is < 8 or > 72) throw new InvalidDataException("Unsupported note font size.");
+            if (span.Link is not null && !ValidLink(span.Link)) throw new InvalidDataException("Unsupported note hyperlink.");
             if (span.Image is { } image)
             {
                 if (span.End - span.Start != 1 || text[span.Start] != '\uFFFC' || image.Length > (ImageLimit + 2) / 3 * 4)
@@ -66,10 +69,11 @@ public sealed record SharedNoteText([property: JsonRequired] int Version, [prope
 public sealed record NoteDocument([property: JsonRequired] string Id, [property: JsonRequired] string Folder,
     [property: JsonRequired] string Title, [property: JsonRequired] string Text, [property: JsonRequired] string Document,
     [property: JsonRequired] bool Pinned, [property: JsonRequired] double CreatedAt, [property: JsonRequired] double UpdatedAt,
-    double? DeletedAt = null, [property: JsonRequired] SharedNoteText? RichText = null, bool? Purged = null)
+    double? DeletedAt = null, SharedNoteText? RichText = null, bool? Purged = null)
 {
     [JsonExtensionData] public Dictionary<string, JsonElement>? AdditionalFields { get; init; }
     [JsonIgnore] public bool IsPurged => Purged == true;
+    [JsonIgnore] public bool PreviewOnly => RichText is null || RichText.Spans?.Any(span => span?.Link is { } link && !SharedNoteText.ValidLink(link)) == true;
     public bool Expired(double now) => DeletedAt is { } deleted && now - deleted >= 30 * 24 * 60 * 60;
     public static double Now => (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - 978307200000L) / 1000d;
     public static DateTimeOffset Date(double seconds)
@@ -102,18 +106,43 @@ public static class NoteCodec
     public static string Digest(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
     public static byte[] Encode(NoteDocument note)
     {
-        Validate(note); var bytes = JsonSerializer.SerializeToUtf8Bytes(note, Wire.Json);
+        ValidateStored(note); var bytes = JsonSerializer.SerializeToUtf8Bytes(note, Wire.Json);
         if (bytes.Length > MaxBytes) throw new InvalidDataException("This note exceeds the 8 MiB document limit.");
         return bytes;
     }
-    public static NoteDocument Decode(byte[] bytes, string expectedId)
+    public static NoteDocument Decode(byte[] bytes, string expectedId, bool allowPreview = false)
     {
         if (bytes.Length is 0 or > MaxBytes) throw new InvalidDataException("Invalid note size.");
         NoteDocument note;
         try { note = JsonSerializer.Deserialize<NoteDocument>(bytes, Wire.Json) ?? throw new InvalidDataException("Invalid note document."); }
-        catch (JsonException error) { throw new InvalidDataException("Invalid shared note document or missing required fields.", error); }
+        catch (JsonException error)
+        {
+            using var json = JsonDocument.Parse(bytes);
+            if (json.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                string[] required = ["id", "folder", "title", "text", "document", "pinned", "createdAt", "updatedAt", "richText"];
+                var missing = required.Where(key => !json.RootElement.TryGetProperty(key, out _)).ToArray();
+                if (missing.Length > 0) throw new InvalidDataException("Missing note fields: " + string.Join(", ", missing), error);
+            }
+            throw new InvalidDataException("Invalid shared note document or formatting fields.", error);
+        }
         if (!Guid.TryParse(note.Id, out var id) || id.ToString("D") != expectedId.ToLowerInvariant()) throw new InvalidDataException("The note identifier does not match its response.");
-        Validate(note); return note with { Id = id.ToString("D") };
+        if (allowPreview) ValidateStored(note); else Validate(note);
+        return note with { Id = id.ToString("D") };
+    }
+    public static void ValidateStored(NoteDocument note)
+    {
+        if (!note.PreviewOnly) { Validate(note); return; }
+        if (note.RichText is null)
+        {
+            if (note.Document is null || note.IsPurged && note.Document.Length != 0)
+                throw new InvalidDataException("Invalid legacy note document.");
+            if (note.Document.Length > 0) _ = Convert.FromBase64String(note.Document);
+            Validate(note with { Document = "", Text = note.Text?.Replace((char)0xfffc, (char)0xfffd)!, RichText = SharedNoteText.Empty });
+            return;
+        }
+        var spans = note.RichText.Spans.Select(span => span?.Link is { } link && !SharedNoteText.ValidLink(link) ? span with { Link = null } : span!).ToList();
+        Validate(note with { RichText = note.RichText with { Spans = spans } });
     }
     public static void Validate(NoteDocument note)
     {

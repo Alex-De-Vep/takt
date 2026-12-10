@@ -20,6 +20,7 @@ public sealed class NoteStore(string path, bool pooling = true) : IDisposable
             await Execute("""
                 CREATE TABLE IF NOT EXISTS notes(workspace TEXT NOT NULL,id TEXT NOT NULL,body BLOB NOT NULL,digest TEXT NOT NULL,revision TEXT,conflict_of TEXT,PRIMARY KEY(workspace,id));
                 CREATE TABLE IF NOT EXISTS note_config(workspace TEXT PRIMARY KEY,byte_limit INTEGER NOT NULL,format_version INTEGER NOT NULL,error TEXT);
+                CREATE TABLE IF NOT EXISTS inserted_transcripts(workspace TEXT NOT NULL,note_id TEXT NOT NULL,clip_id TEXT NOT NULL,PRIMARY KEY(workspace,note_id,clip_id));
                 PRAGMA user_version=1;
                 """, tx); tx.Commit(); return true;
         });
@@ -45,6 +46,7 @@ public sealed class NoteStore(string path, bool pooling = true) : IDisposable
         NoteCodec.Validate(note);
         note = note with { Id = Guid.Parse(note.Id).ToString("D") };
         using var tx = db.BeginTransaction(); var old = await Read(workspace, note.Id, tx);
+        if (old?.Document.PreviewOnly == true) throw new InvalidOperationException("This note is available for viewing only.");
         if (old is not null && (old.Document.IsPurged || old.Document.Expired(NoteDocument.Now))) throw new InvalidOperationException("This note was permanently removed. Recover your draft as a new note.");
         bool conflict = old?.Digest != expectedDigest;
         var next = conflict ? note.Copy() : note;
@@ -52,6 +54,38 @@ public sealed class NoteStore(string path, bool pooling = true) : IDisposable
         var saved = new StoredNote(next, NoteCodec.Digest(bytes), conflict ? null : old?.Revision, conflict ? note.Id : old?.ConflictOf);
         await Write(workspace, saved, bytes, tx); tx.Commit(); return saved;
     });
+    public Task<HashSet<string>> InsertedTranscriptsAsync(string workspace, string noteId) => Locked(async () =>
+    {
+        using var command = Command("SELECT clip_id FROM inserted_transcripts WHERE workspace=$w AND note_id=$n", null, ("$w", workspace), ("$n", CanonicalId(noteId)));
+        using var reader = await command.ExecuteReaderAsync();
+        HashSet<string> ids = [];
+        while (await reader.ReadAsync()) ids.Add(reader.GetString(0));
+        return ids;
+    });
+
+    public Task<StoredNote> AppendTranscriptAsync(string workspace, string noteId, string clipId, string transcript) => Locked(async () =>
+    {
+        noteId = CanonicalId(noteId);
+        clipId = CanonicalId(clipId);
+        using var tx = db.BeginTransaction();
+        var original = await Read(workspace, noteId, tx);
+        if (original is null || original.Document.PreviewOnly || original.Document.IsPurged || original.Document.DeletedAt is not null || original.Document.Expired(NoteDocument.Now))
+            throw new InvalidOperationException("Restore the original note before inserting its transcript.");
+        using var claim = Command("INSERT OR IGNORE INTO inserted_transcripts(workspace,note_id,clip_id) VALUES($w,$n,$c)", tx,
+            ("$w", workspace), ("$n", noteId), ("$c", clipId));
+        if (await claim.ExecuteNonQueryAsync() == 0) return original;
+        if (string.IsNullOrWhiteSpace(transcript)) throw new InvalidDataException("The transcript is empty.");
+        var doc = original.Document;
+        var (body, rich) = NoteText.NormalizeNewlines(doc.Text, doc.RichText!);
+        var next = doc with { Text = body + (body.Length == 0 ? "" : "\n\n") + transcript.ReplaceLineEndings("\n"), RichText = rich, Document = "", UpdatedAt = NoteDocument.Now };
+        var bytes = NoteCodec.Encode(next);
+        await CheckLimit(workspace, bytes.Length, tx);
+        var saved = original with { Document = next, Digest = NoteCodec.Digest(bytes) };
+        await Write(workspace, saved, bytes, tx);
+        tx.Commit();
+        return saved;
+    });
+
     public Task ImportAsync(string workspace, IReadOnlyList<NoteDocument> notes) => Locked(async () =>
     {
         if (notes is null || notes.Count > 10000) throw new InvalidDataException("Invalid number of imported notes.");
@@ -101,7 +135,7 @@ public sealed class NoteStore(string path, bool pooling = true) : IDisposable
     {
         if (NoteCodec.Digest(bytes) != revision) throw new InvalidDataException("The downloaded note failed its SHA-256 check.");
         id = CanonicalId(id);
-        var received = NoteCodec.Decode(bytes, id); bool expired = received.Expired(NoteDocument.Now);
+        var received = NoteCodec.Decode(bytes, id, allowPreview: true); bool expired = received.Expired(NoteDocument.Now);
         var incoming = received.IsPurged || expired ? received.WithoutContent() : received;
         var data = expired && !received.IsPurged ? NoteCodec.Encode(incoming) : bytes;
         using var tx = db.BeginTransaction(); var old = await Read(workspace, id, tx); string? copyId = null;
@@ -172,7 +206,7 @@ public sealed class NoteStore(string path, bool pooling = true) : IDisposable
     {
         var bytes = (byte[])reader[1]; string digest = reader.GetString(2);
         if (NoteCodec.Digest(bytes) != digest) throw new InvalidDataException("A cached note failed its integrity check.");
-        return new(NoteCodec.Decode(bytes, reader.GetString(0)), digest, reader.IsDBNull(3) ? null : reader.GetString(3), reader.IsDBNull(4) ? null : reader.GetString(4));
+        return new(NoteCodec.Decode(bytes, reader.GetString(0), allowPreview: true), digest, reader.IsDBNull(3) ? null : reader.GetString(3), reader.IsDBNull(4) ? null : reader.GetString(4));
     }
     private static string CanonicalId(string id) => Guid.TryParseExact(id, "D", out var value) ? value.ToString("D") : throw new InvalidDataException("Invalid note identifier.");
     private Task Write(string workspace, StoredNote note, byte[] bytes, SqliteTransaction tx) => Execute(

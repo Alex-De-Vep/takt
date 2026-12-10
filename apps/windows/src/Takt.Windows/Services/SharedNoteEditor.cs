@@ -17,11 +17,11 @@ public sealed class SharedNoteEditor(RichEditBox box)
     public async Task LoadAsync(NoteDocument note)
     {
         images.Clear();
-        NoteCodec.Validate(note);
+        NoteCodec.ValidateStored(note);
         var defaults = box.Document.GetDefaultCharacterFormat();
         defaults.Name = "Segoe UI Variable"; defaults.Size = 16; defaults.Bold = FormatEffect.Off; defaults.Italic = FormatEffect.Off; defaults.Underline = UnderlineType.None;
         box.Document.SetDefaultCharacterFormat(defaults);
-        var normalized = NoteText.NormalizeNewlines(note.Text, note.RichText!);
+        var normalized = note.PreviewOnly ? (note.Text.Replace("\r\n", "\n").Replace('\r', '\n'), SharedNoteText.Empty) : NoteText.NormalizeNewlines(note.Text, note.RichText!);
         string text = normalized.Item1; var rich = normalized.Item2;
         box.Document.SetText(TextSetOptions.None, text.Replace('\n', '\r'));
         var whole = box.Document.GetRange(0, text.Length);
@@ -175,7 +175,9 @@ public sealed class SharedNoteEditor(RichEditBox box)
         var decoder = await BitmapDecoder.CreateAsync(input);
         if (decoder.PixelWidth > 12000 || decoder.PixelHeight > 12000) throw new InvalidDataException("This image is too large to decode safely.");
         if ((ulong)decoder.PixelWidth * decoder.PixelHeight > 25000000) throw new InvalidDataException("Choose an image of at most 25 megapixels.");
-        using var bitmap = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, ExifOrientationMode.RespectExifOrientation, ColorManagementMode.ColorManageToSRgb);
+        using var bitmap = await decoder.GetSoftwareBitmapAsync(
+            BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, new BitmapTransform(),
+            ExifOrientationMode.RespectExifOrientation, ColorManagementMode.ColorManageToSRgb);
         double scale = Math.Min(1, 2500d / Math.Max(bitmap.PixelWidth, bitmap.PixelHeight));
         using var output = new InMemoryRandomAccessStream(); var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, output);
         encoder.SetSoftwareBitmap(bitmap);
