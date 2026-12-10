@@ -6,6 +6,8 @@ namespace Takt.Windows.Services;
 
 public sealed record SavedChatConnection(string Id, ChatConnection Connection, string[] Models, string? ProtectedKey = null)
 {
+    public CatalogModel[]? ModelCapabilities { get; init; }
+    internal CatalogModel Capability(string model) => ModelCapabilities?.FirstOrDefault(c => c.Id == model) ?? CatalogModel.Describe(Connection, model);
     public string DisplayName => Connection.Name;
     public string Key() => ProtectedKey is null ? "" : new WindowsVault().Open(Scope(Id, Connection), ProtectedKey);
     private static string Scope(string id, ChatConnection connection)
@@ -37,6 +39,14 @@ public sealed record SavedChatConnection(string Id, ChatConnection Connection, s
     public static SavedChatConnection CreateChatGpt(string? id, ChatConnection connection, IEnumerable<string> models, ChatGptCredential credential)
         => CreateMetadata(id, connection, models).WithChatGpt(credential);
 
+    internal SavedChatConnection WithModels(IEnumerable<string> models, IEnumerable<CatalogModel>? catalog = null)
+    {
+        var saved = CreateMetadata(Id, Connection, models);
+        var selected = saved.Models.ToHashSet(StringComparer.Ordinal);
+        var details = (catalog ?? []).Concat(ModelCapabilities ?? []).Where(m => selected.Contains(m.Id)).DistinctBy(m => m.Id).OrderBy(m => m.Id, StringComparer.Ordinal).ToArray();
+        return saved with { ProtectedKey = ProtectedKey, ModelCapabilities = details.Length == 0 ? null : details };
+    }
+
     public static SavedChatConnection Create(string? id, ChatConnection connection, IEnumerable<string> models, string key)
     {
         if (connection.Provider == "chatgpt") throw new ArgumentException("Use Continue with ChatGPT to connect this account.");
@@ -54,18 +64,57 @@ public sealed record SavedChatConnection(string Id, ChatConnection Connection, s
         connection = connection with { Address = ChatClient.Address(connection.Address).AbsoluteUri, Name = connection.Name.Trim() };
         var selected = models.Select(m => m.Trim()).Where(m => m.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
         if (connection.Name.Length is 0 or > 120 || connection.Name.Any(char.IsControl)) throw new ArgumentException("Enter a connection name of 1–120 characters.");
-        if (selected.Length is 0 or > 100 || selected.Any(m => m.Length > 512 || m.Any(char.IsControl))) throw new ArgumentException("Choose 1–100 model IDs, one per line.");
+        if (selected.Length > 100 || selected.Any(m => m.Length > 512 || m.Any(char.IsControl))) throw new ArgumentException("Use up to 100 model IDs, one per line.");
         ChatRules.Text(connection.Name, 256, true);
+        ChatProvider.Validate(connection, requireModel: connection.Provider == "copilot");
         foreach (string model in selected)
         {
             ChatRules.Text(model, 256, true);
             ChatProvider.Validate(connection with { Model = model }, requireModel: true);
         }
-        return new(identity, connection with { Model = selected.Contains(connection.Model) ? connection.Model : selected[0] }, selected);
+        return new(identity, connection with { Model = selected.Contains(connection.Model) ? connection.Model : selected.FirstOrDefault() ?? "" }, selected);
     }
 }
 public sealed record ChatSettings(SavedChatConnection[] Connections, string? SelectedConnection = null, string? SelectedModel = null)
 {
+    public string[] HiddenModels { get; init; } = [];
+    internal IEnumerable<string> KnownModels(SavedChatConnection provider)
+    {
+        string prefix = provider.Id + "/";
+        return provider.Models.Concat(HiddenModels.Where(k => k.StartsWith(prefix, StringComparison.Ordinal))
+            .Select(k => k[prefix.Length..])).Distinct(StringComparer.Ordinal);
+    }
+
+    internal ChatSettings WithModelVisibility(string providerId, IEnumerable<string> include, IEnumerable<string> exclude, IEnumerable<CatalogModel>? catalog = null)
+    {
+        var provider = Connections.First(c => c.Id == providerId);
+        var hidden = HiddenModels.ToHashSet(StringComparer.Ordinal);
+        string prefix = providerId + "/";
+        foreach (var model in exclude) hidden.Add(prefix + model);
+        string[] added = include.ToArray();
+        foreach (var model in added) hidden.Remove(prefix + model);
+        var models = provider.Models.Concat(added).Where(m => !hidden.Contains(prefix + m));
+        var updated = provider.WithModels(models, catalog);
+        return (this with
+        {
+            Connections = Connections.Select(p => p.Id == providerId ? updated : p).ToArray(),
+            HiddenModels = hidden.ToArray()
+        }).WithAvailableSelection();
+    }
+
+    internal ChatSettings WithAvailableSelection()
+    {
+        var hidden = HiddenModels.ToHashSet(StringComparer.Ordinal);
+        var preferred = Connections.FirstOrDefault(c => c.Id == SelectedConnection);
+        if (preferred is not null && SelectedModel is not null && preferred.Models.Contains(SelectedModel)
+            && preferred.Capability(SelectedModel).Chat && !hidden.Contains(preferred.Id + "/" + SelectedModel)) return this;
+        foreach (var provider in Connections.OrderByDescending(c => c.Id == SelectedConnection))
+        {
+            string? first = provider.Models.FirstOrDefault(m => provider.Capability(m).Chat && !hidden.Contains(provider.Id + "/" + m));
+            if (first is not null) return this with { SelectedConnection = provider.Id, SelectedModel = first };
+        }
+        return this with { SelectedConnection = null, SelectedModel = null };
+    }
     public static ChatSettings Empty => new([]);
     private static string FileName(string directory) => Path.Combine(directory, "chat-settings.json");
     public static ChatSettings Read(string directory)
@@ -78,12 +127,14 @@ public sealed record ChatSettings(SavedChatConnection[] Connections, string? Sel
         foreach (var item in value.Connections)
         {
             if (item is null || !Guid.TryParseExact(item.Id, "D", out _) || !ids.Add(item.Id) || item.Connection is null || item.Models is null ||
-                item.Models.Length is 0 or > 100 || item.Models.Any(m => string.IsNullOrWhiteSpace(m) || m.Length > 512 || m.Any(char.IsControl)) ||
+                item.Models.Length > 100 || item.Models.Any(m => string.IsNullOrWhiteSpace(m) || m.Length > 512 || m.Any(char.IsControl)) ||
                 string.IsNullOrWhiteSpace(item.Connection.Name) || item.Connection.Name.Length > 120 || item.Connection.Name.Any(char.IsControl) ||
                 item.Connection.Model is null || item.Connection.Model.Length > 512 || item.ProtectedKey?.Length > 131072 || item.Connection.Protocol is not ("openai" or "anthropic")) throw new InvalidDataException("The saved chat connection is invalid.");
-            ChatProvider.Validate(item.Connection, requireModel: true);
+            if (item.ModelCapabilities is { } caps && (caps.Length > 100 || caps.Any(m => m is null || !item.Models.Contains(m.Id))))
+                throw new InvalidDataException("The saved connection list is invalid.");
+            ChatProvider.Validate(item.Connection, requireModel: item.Models.Length > 0 || item.Connection.Provider == "copilot");
         }
-        return value;
+        return value.HiddenModels is null ? value with { HiddenModels = [] } : value;
     }
     public void Save(string directory)
     {

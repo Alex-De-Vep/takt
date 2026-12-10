@@ -1,3 +1,4 @@
+using Takt.Windows.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Takt.Core.Calendar;
@@ -88,7 +89,7 @@ public sealed partial class CalendarWorkspace
             RenderAvailableEvents();
             var warnings = result.SelectMany(period => period.Warnings).Distinct().Take(8).ToArray();
             if (warnings.Length > 0) Notice("Some connected calendars could not refresh", string.Join("\n", warnings), InfoBarSeverity.Warning);
-            else if (CalendarNotice.Title == "Some connected calendars could not refresh") CalendarNotice.IsOpen = false;
+            else if (CalendarNotice.Title == LabelExtension.Get("Some connected calendars could not refresh")) CalendarNotice.IsOpen = false;
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception)
@@ -111,25 +112,25 @@ public sealed partial class CalendarWorkspace
         var panel = new StackPanel { Spacing = 12, MinWidth = 270, MaxWidth = 440 };
         var dialog = new ContentDialog
         {
-            XamlRoot = XamlRoot, Title = "Calendar accounts",
-            CloseButtonText = "Close", Content = panel
+            XamlRoot = XamlRoot, Title = LabelExtension.Get("Calendar accounts"),
+            CloseButtonText = LabelExtension.Get("Close"), Content = panel
         };
         Func<Task>? action = null;
         foreach (var kind in new[] { CalendarAccountKind.Google, CalendarAccountKind.Outlook })
         {
             string name = ConnectedCalendars.ProviderName(kind);
             bool isConnected = accounts.Contains(kind);
-            var connect = new Button { Content = isConnected ? $"Sign in again to {name}…" : $"Connect {name}…" };
+            var connect = new Button { Content = string.Format(LabelExtension.Get(isConnected ? "Sign in again to {0}…" : "Connect {0}"), name) };
             connect.Click += (_, _) => { action = () => SignInCalendarAccountAsync(scope, kind); dialog.Hide(); };
             panel.Children.Add(connect);
             if (isConnected)
             {
-                var disconnect = new Button { Content = $"Disconnect {name}…" };
+                var disconnect = new Button { Content = string.Format(LabelExtension.Get("Disconnect {0}"), name) };
                 disconnect.Click += (_, _) => { action = () => DisconnectCalendarAccountAsync(scope, kind); dialog.Hide(); };
                 panel.Children.Add(disconnect);
             }
         }
-        var refresh = new Button { Content = "Refresh connected calendars", IsEnabled = accounts.Length > 0 };
+        var refresh = new Button { Content = LabelExtension.Get("Refresh connected calendars"), IsEnabled = accounts.Length > 0 };
         refresh.Click += (_, _) => { action = () => RefreshCalendarAccountsAsync(scope); dialog.Hide(); };
         panel.Children.Add(refresh);
         await dialog.ShowAsync();
@@ -143,8 +144,8 @@ public sealed partial class CalendarWorkspace
         catch (CalendarAuthorizationExpiredException) { previous = null; }
         bool google = kind == CalendarAccountKind.Google;
         string providerName = ConnectedCalendars.ProviderName(kind);
-        var id = new TextBox { Header = "Desktop OAuth client ID", MaxLength = 256, Text = previous?.ClientId ?? "" };
-        var secret = new PasswordBox { Header = "Google desktop client secret (if supplied)", MaxLength = 512, Password = previous?.DesktopSecret ?? "" };
+        var id = new TextBox { Header = LabelExtension.Get("Desktop OAuth client ID"), MaxLength = 256, Text = previous?.ClientId ?? "" };
+        var secret = new PasswordBox { Header = LabelExtension.Get("Google desktop client secret (if supplied)"), MaxLength = 512, Password = previous?.DesktopSecret ?? "" };
         var text = new TextBlock
         {
             Text = google
@@ -159,8 +160,8 @@ public sealed partial class CalendarWorkspace
         fields.Children.Add(error);
         var dialog = new ContentDialog
         {
-            XamlRoot = XamlRoot, Title = "Connect " + providerName, Content = fields,
-            PrimaryButtonText = "Continue in browser", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close
+            XamlRoot = XamlRoot, Title = string.Format(LabelExtension.Get("Connect {0}"), providerName), Content = fields,
+            PrimaryButtonText = LabelExtension.Get("Continue in browser"), CloseButtonText = LabelExtension.Get("Cancel"), DefaultButton = ContentDialogButton.Close
         };
         using var signIn = CancellationTokenSource.CreateLinkedTokenSource(CalendarScopeToken());
         var cancellation = signIn.Token;
@@ -213,8 +214,8 @@ public sealed partial class CalendarWorkspace
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot, Title = "Disconnect " + ConnectedCalendars.ProviderName(kind) + "?",
-            Content = "This removes the connection from this Takt library. Its events stay with the provider.",
-            PrimaryButtonText = "Disconnect", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close
+            Content = LabelExtension.Get("This removes the connection from this Takt library. Its events stay with the provider."),
+            PrimaryButtonText = LabelExtension.Get("Disconnect"), CloseButtonText = LabelExtension.Get("Cancel"), DefaultButton = ContentDialogButton.Close
         };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary || scope != workspace) return;
         await connectedCalendars.DisconnectAsync(scope, kind, CalendarScopeToken());

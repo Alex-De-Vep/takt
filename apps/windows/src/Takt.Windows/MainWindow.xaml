@@ -1,143 +1,310 @@
 <Window x:Class="Takt.Windows.MainWindow"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- xmlns:vm="using:Takt.Windows.ViewModels" xmlns:notes="using:Takt.Windows.Controls" Title="Takt">
+ xmlns:lang="using:Takt.Windows.Localization" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:vm="using:Takt.Windows.ViewModels" xmlns:notes="using:Takt.Windows.Controls" Title="{Binding Takt, Source={StaticResource UiLabels}}">
  <Window.SystemBackdrop><MicaBackdrop /></Window.SystemBackdrop>
  <Grid x:Name="Root" RowSpacing="0" Loaded="Root_Loaded" SizeChanged="Root_SizeChanged">
   <Grid.RowDefinitions><RowDefinition Height="40"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
   <Grid Padding="0,0,140,0">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-   <Grid x:Name="TitleDragRegion" Padding="16,0" Background="Transparent"><TextBlock Text="Takt" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"/></Grid>
-   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-    <Button ToolTipService.ToolTip="Help" AutomationProperties.Name="Help">
-     <Button.Content><SymbolIcon Symbol="Help"/></Button.Content>
-     <Button.Flyout><MenuFlyout><MenuFlyoutItem Text="Guide" Click="Guide_Click"/><MenuFlyoutItem Text="Welcome" Click="Welcome_Click"/><MenuFlyoutItem Text="Contact support…" Click="Support_Click"/></MenuFlyout></Button.Flyout>
-    </Button>
-    <ToggleButton x:Name="ChatToggle" Click="ChatToggle_Click" ToolTipService.ToolTip="AI chat" AutomationProperties.Name="AI chat"><FontIcon Glyph="&#xE8BD;"/></ToggleButton>
-    <ToggleButton x:Name="CalendarToggle" Click="CalendarToggle_Click" ToolTipService.ToolTip="Calendar" AutomationProperties.Name="Calendar"><SymbolIcon Symbol="Calendar"/></ToggleButton>
-   </StackPanel>
+   <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <TextBlock Text="Takt" VerticalAlignment="Center" Margin="16,0,8,0"/>
+   <MenuBar Grid.Column="1">
+    <MenuBarItem Title="{Binding File, Source={StaticResource UiLabels}}"><MenuFlyoutItem Text="{Binding NewTask, Source={StaticResource UiLabels}}" Click="FileTask_Click"/><MenuFlyoutItem Text="{Binding NewNote, Source={StaticResource UiLabels}}" Click="FileNote_Click"/><MenuFlyoutItem Text="{Binding NewFolder, Source={StaticResource UiLabels}}" Click="NewFolder_Click"/><MenuFlyoutItem Text="{Binding Exit, Source={StaticResource UiLabels}}" Click="Exit_Click"/></MenuBarItem>
+    <MenuBarItem x:Name="EditMenu" Title="{Binding Edit, Source={StaticResource UiLabels}}"><MenuFlyoutItem Text="{Binding Undo, Source={StaticResource UiLabels}}" Tag="Undo" Click="Edit_Click" IsEnabled="False"/><MenuFlyoutItem Text="{Binding Redo, Source={StaticResource UiLabels}}" Tag="Redo" Click="Edit_Click" IsEnabled="False"/><MenuFlyoutItem Text="{Binding Cut, Source={StaticResource UiLabels}}" Tag="Cut" Click="Edit_Click" IsEnabled="False"/><MenuFlyoutItem Text="{Binding Copy, Source={StaticResource UiLabels}}" Tag="Copy" Click="Edit_Click" IsEnabled="False"/><MenuFlyoutItem Text="{Binding Paste, Source={StaticResource UiLabels}}" Tag="Paste" Click="Edit_Click" IsEnabled="False"/><MenuFlyoutItem Text="{Binding SelectAll, Source={StaticResource UiLabels}}" Tag="SelectAll" Click="Edit_Click" IsEnabled="False"/></MenuBarItem>
+    <MenuBarItem Title="{Binding View, Source={StaticResource UiLabels}}"><MenuFlyoutItem Text="{Binding Folders, Source={StaticResource UiLabels}}" Click="Folders_Click"/><ToggleMenuFlyoutItem x:Name="CalendarToggle" Text="{Binding Calendar, Source={StaticResource UiLabels}}" Click="CalendarToggle_Click"/><ToggleMenuFlyoutItem x:Name="ChatToggle" Text="{Binding AIChat, Source={StaticResource UiLabels}}" Click="ChatToggle_Click"/></MenuBarItem>
+    <MenuBarItem Title="{Binding Help, Source={StaticResource UiLabels}}"><MenuFlyoutItem Text="{Binding Guide, Source={StaticResource UiLabels}}" Click="Guide_Click"/><MenuFlyoutItem Text="{Binding Welcome, Source={StaticResource UiLabels}}" Click="Welcome_Click"/><MenuFlyoutItem Text="{Binding ContactSupport, Source={StaticResource UiLabels}}" Click="Support_Click"/></MenuBarItem>
+   </MenuBar>
+   <Grid Grid.Column="2" x:Name="TitleDragRegion" Background="Transparent"/>
+   <Border x:Name="GlobalRecording" Grid.Column="3" Visibility="Collapsed" VerticalAlignment="Center" CornerRadius="14" Padding="8,1,3,1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+    <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE720;" FontSize="14" Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
+     <TextBlock x:Name="GlobalRecordingTime" FontFamily="Consolas" MinWidth="40" VerticalAlignment="Center"/>
+     <TextBlock x:Name="GlobalRecordingStatus" MaxWidth="190" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+     <Button x:Name="GlobalRecordingPause" Style="{StaticResource SubtleButtonStyle}" Width="28" Height="28" Padding="0" Click="GlobalRecordingPause_Click"><FontIcon x:Name="GlobalPauseIcon" FontSize="13" Glyph="&#xE769;"/></Button>
+     <Button Style="{StaticResource SubtleButtonStyle}" Width="28" Height="28" Padding="0" Click="GlobalRecordingStop_Click" AutomationProperties.Name="{Binding StopRecording, Source={StaticResource UiLabels}}" ToolTipService.ToolTip="{Binding StopRecording, Source={StaticResource UiLabels}}"><FontIcon FontSize="13" Glyph="&#xE71A;" Foreground="{ThemeResource SystemFillColorCriticalBrush}"/></Button>
+    </StackPanel>
+   </Border>
   </Grid>
-  <NavigationView x:Name="Navigation" Grid.Row="1" PaneDisplayMode="Auto" OpenPaneLength="232"
+  <NavigationView x:Name="Navigation" Grid.Row="1" PaneDisplayMode="Auto" OpenPaneLength="232" CompactPaneLength="48"
      IsBackButtonVisible="Collapsed" IsSettingsVisible="False" SelectionChanged="Navigation_SelectionChanged">
-   <NavigationView.PaneHeader><StackPanel Orientation="Horizontal" Spacing="8" Margin="12,8">
-    <Button Click="NewFolder_Click" ToolTipService.ToolTip="New folder" AutomationProperties.Name="New folder"><FontIcon Glyph="&#xE8F4;"/></Button>
-    <Button Click="Settings_Click" ToolTipService.ToolTip="Settings" AutomationProperties.Name="Settings"><SymbolIcon Symbol="Setting"/></Button>
-   </StackPanel></NavigationView.PaneHeader>
+   <NavigationView.Resources>
+    <ResourceDictionary><ResourceDictionary.ThemeDictionaries>
+     <ResourceDictionary x:Key="Light"><SolidColorBrush x:Key="TaskBadgeFill" Color="#7650B5"/><SolidColorBrush x:Key="TaskBadgeInk" Color="White"/><SolidColorBrush x:Key="NoteBadgeFill" Color="#7BC8AB"/><SolidColorBrush x:Key="NoteBadgeInk" Color="White"/><SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#7650B5"/></ResourceDictionary>
+     <ResourceDictionary x:Key="Default"><SolidColorBrush x:Key="TaskBadgeFill" Color="#B79BEA"/><SolidColorBrush x:Key="TaskBadgeInk" Color="#251639"/><SolidColorBrush x:Key="NoteBadgeFill" Color="#70BFA2"/><SolidColorBrush x:Key="NoteBadgeInk" Color="White"/><SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#B79BEA"/></ResourceDictionary>
+     <ResourceDictionary x:Key="HighContrast"><SolidColorBrush x:Key="TaskBadgeFill" Color="{ThemeResource SystemColorHighlightColor}"/><SolidColorBrush x:Key="TaskBadgeInk" Color="{ThemeResource SystemColorHighlightTextColor}"/><SolidColorBrush x:Key="NoteBadgeFill" Color="{ThemeResource SystemColorHighlightColor}"/><SolidColorBrush x:Key="NoteBadgeInk" Color="{ThemeResource SystemColorHighlightTextColor}"/><SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="{ThemeResource SystemColorHighlightTextColor}"/></ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+     <Style x:Key="TaskBadgeStyle" TargetType="InfoBadge"><Setter Property="Background" Value="{ThemeResource TaskBadgeFill}"/><Setter Property="Foreground" Value="{ThemeResource TaskBadgeInk}"/></Style>
+     <Style x:Key="NoteBadgeStyle" TargetType="InfoBadge"><Setter Property="Background" Value="{ThemeResource NoteBadgeFill}"/><Setter Property="Foreground" Value="{ThemeResource NoteBadgeInk}"/></Style>
+    </ResourceDictionary>
+   </NavigationView.Resources>
+   <NavigationView.PaneHeader>
+    <Button Width="40" Height="{ThemeResource PaneToggleButtonHeight}" Padding="0" Margin="0,2,4,0"
+            HorizontalAlignment="Right" VerticalAlignment="Top" Style="{StaticResource SubtleButtonStyle}"
+            Click="NewFolder_Click" ToolTipService.ToolTip="{Binding NewFolder, Source={StaticResource UiLabels}}" AutomationProperties.Name="{Binding NewFolder, Source={StaticResource UiLabels}}">
+     <FontIcon Glyph="&#xE8F4;" FontSize="16"/>
+    </Button></NavigationView.PaneHeader>
    <NavigationView.MenuItems>
-    <NavigationViewItem Content="Inbox" Tag="inbox" Icon="Mail" AllowDrop="True" DragOver="Folder_DragOver" Drop="Folder_Drop"/>
-    <NavigationViewItem Content="Today" Tag="today" Icon="Favorite" AllowDrop="True" DragOver="Folder_DragOver" Drop="Folder_Drop"/>
-    <NavigationViewItem Content="This Week" Tag="week" Icon="Calendar" AllowDrop="True" DragOver="Folder_DragOver" Drop="Folder_Drop"/>
-    <NavigationViewItem Content="Month" Tag="month" Icon="Calendar" AllowDrop="True" DragOver="Folder_DragOver" Drop="Folder_Drop"/>
-    <NavigationViewItem Content="All Tasks" Tag="all" Icon="AllApps"/>
-    <NavigationViewItem Content="All Notes" Tag="notes:all" Icon="Document"/>
-    <NavigationViewItem Content="Unfiled Notes" Tag="notes:unfiled" Icon="Page"/>
-    <NavigationViewItem Content="Recently Deleted" Tag="notes:trash" Icon="Delete"/>
-    <NavigationViewItemHeader Content="My folders"/>
+    <NavigationViewItem Content="{Binding Inbox, Source={StaticResource UiLabels}}" Tag="inbox" Icon="Mail" AllowDrop="True" DragOver="Folder_DragOver" Drop="Folder_Drop"/>
+    <NavigationViewItem Content="{Binding Today, Source={StaticResource UiLabels}}" Tag="today" Icon="Favorite" AllowDrop="True" DragOver="Folder_DragOver" Drop="Folder_Drop"/>
+    <NavigationViewItem Content="{Binding ThisWeek, Source={StaticResource UiLabels}}" Tag="week" Icon="Calendar" AllowDrop="True" DragOver="Folder_DragOver" Drop="Folder_Drop"/>
+    <NavigationViewItem Content="{Binding Month, Source={StaticResource UiLabels}}" Tag="month" Icon="Calendar" AllowDrop="True" DragOver="Folder_DragOver" Drop="Folder_Drop"/>
+    <NavigationViewItem Content="{Binding AllTasks, Source={StaticResource UiLabels}}" Tag="all" Icon="AllApps"/>
+    <NavigationViewItemSeparator/>
+    <NavigationViewItem Content="{Binding AllNotes, Source={StaticResource UiLabels}}" Tag="notes:all" Icon="Document"/>
+    <NavigationViewItem Content="{Binding RecentlyDeleted, Source={StaticResource UiLabels}}" Tag="notes:trash" Icon="Delete"/>
+    <NavigationViewItemHeader Content="{Binding MyFolders, Source={StaticResource UiLabels}}"/>
    </NavigationView.MenuItems>
-   <NavigationView.FooterMenuItems><NavigationViewItem x:Name="AccountItem" Content="Local library" Tag="account" Icon="Contact" SelectsOnInvoked="False" Tapped="Account_Tapped"/></NavigationView.FooterMenuItems>
+   <NavigationView.PaneFooter><Grid Padding="4" ColumnSpacing="4"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Button Width="40" Height="36" Padding="0" Grid.Column="0" VerticalAlignment="Center" Click="Settings_Click" ToolTipService.ToolTip="{Binding Settings, Source={StaticResource UiLabels}}" AutomationProperties.Name="{Binding Settings, Source={StaticResource UiLabels}}"><SymbolIcon Symbol="Setting"/></Button>
+    <Button Grid.Column="1" x:Name="StatusButton" Visibility="{x:Bind Navigation.IsPaneOpen, Mode=OneWay}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Click="Status_Click"><TextBlock x:Name="SyncStatus" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"/></Button>
+   </Grid></NavigationView.PaneFooter>
+
    <Grid x:Name="DocumentsAndPanel">
     <Grid.ColumnDefinitions><ColumnDefinition x:Name="DocumentsColumn" Width="*"/><ColumnDefinition x:Name="PanelSplitterColumn" Width="0"/><ColumnDefinition x:Name="RightPanelColumn" Width="0"/></Grid.ColumnDefinitions>
    <Grid x:Name="DocumentViews">
-   <Grid x:Name="WorkspaceGrid" SizeChanged="Root_SizeChanged" Background="{ThemeResource LayerFillColorDefaultBrush}" Padding="0,0,12,0">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+    <Grid x:Name="WorkspaceToolbar" Padding="16,4,12,4" ColumnSpacing="8">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+     <Border Padding="2" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="7">
+     <StackPanel Orientation="Horizontal" Spacing="2">
+      <ToggleButton x:Name="TaskMode" Content="{Binding TaskModeTitle, Source={StaticResource UiLabels}}" IsChecked="True" MinWidth="84" Click="WorkspaceMode_Click"><ToggleButton.Resources><ResourceDictionary><ResourceDictionary.ThemeDictionaries>
+<ResourceDictionary x:Key="Light"><SolidColorBrush x:Key="SectionAccent" Color="#7650B5"/><SolidColorBrush x:Key="OnSectionAccent" Color="White"/>
+<StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="SectionAccent"/>
+<StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="OnSectionAccent"/>
+<StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="SectionAccent"/>
+<StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="OnSectionAccent"/>
+<StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="SectionAccent"/>
+<StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="OnSectionAccent"/></ResourceDictionary>
+<ResourceDictionary x:Key="Default"><SolidColorBrush x:Key="SectionAccent" Color="#B79BEA"/><SolidColorBrush x:Key="OnSectionAccent" Color="#251639"/>
+<StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="SectionAccent"/>
+<StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="OnSectionAccent"/>
+<StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="SectionAccent"/>
+<StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="OnSectionAccent"/>
+<StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="SectionAccent"/>
+<StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="OnSectionAccent"/></ResourceDictionary>
+<ResourceDictionary x:Key="HighContrast"><SolidColorBrush x:Key="SectionAccent" Color="{ThemeResource SystemColorHighlightColor}"/><SolidColorBrush x:Key="OnSectionAccent" Color="{ThemeResource SystemColorHighlightTextColor}"/>
+<StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="SectionAccent"/>
+<StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="OnSectionAccent"/>
+<StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="SectionAccent"/>
+<StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="OnSectionAccent"/>
+<StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="SectionAccent"/>
+<StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="OnSectionAccent"/></ResourceDictionary>
+</ResourceDictionary.ThemeDictionaries></ResourceDictionary></ToggleButton.Resources></ToggleButton>
+      <ToggleButton x:Name="NoteMode" Content="{Binding NoteModeTitle, Source={StaticResource UiLabels}}" MinWidth="84" Click="WorkspaceMode_Click"><ToggleButton.Resources><ResourceDictionary><ResourceDictionary.ThemeDictionaries>
+<ResourceDictionary x:Key="Light"><SolidColorBrush x:Key="SectionAccent" Color="#7BC8AB"/><SolidColorBrush x:Key="OnSectionAccent" Color="#10251D"/>
+<StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="SectionAccent"/>
+<StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="OnSectionAccent"/>
+<StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="SectionAccent"/>
+<StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="OnSectionAccent"/>
+<StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="SectionAccent"/>
+<StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="OnSectionAccent"/></ResourceDictionary>
+<ResourceDictionary x:Key="Default"><SolidColorBrush x:Key="SectionAccent" Color="#70BFA2"/><SolidColorBrush x:Key="OnSectionAccent" Color="#10251D"/>
+<StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="SectionAccent"/>
+<StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="OnSectionAccent"/>
+<StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="SectionAccent"/>
+<StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="OnSectionAccent"/>
+<StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="SectionAccent"/>
+<StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="OnSectionAccent"/></ResourceDictionary>
+<ResourceDictionary x:Key="HighContrast"><SolidColorBrush x:Key="SectionAccent" Color="{ThemeResource SystemColorHighlightColor}"/><SolidColorBrush x:Key="OnSectionAccent" Color="{ThemeResource SystemColorHighlightTextColor}"/>
+<StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="SectionAccent"/>
+<StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="OnSectionAccent"/>
+<StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="SectionAccent"/>
+<StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="OnSectionAccent"/>
+<StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="SectionAccent"/>
+<StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="OnSectionAccent"/></ResourceDictionary>
+</ResourceDictionary.ThemeDictionaries></ResourceDictionary></ToggleButton.Resources></ToggleButton>
+     </StackPanel>
+    </Border>
+     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="4">
+      <Button x:Name="CalendarShortcut" Style="{StaticResource EditorIconButtonStyle}" Click="CalendarShortcut_Click" AutomationProperties.Name="{Binding Calendar, Source={StaticResource UiLabels}}" ToolTipService.ToolTip="{Binding Calendar, Source={StaticResource UiLabels}}"><SymbolIcon Symbol="Calendar"/></Button>
+      <Button x:Name="ChatShortcut" Style="{StaticResource EditorIconButtonStyle}" Click="ChatShortcut_Click" AutomationProperties.Name="{Binding AIChat, Source={StaticResource UiLabels}}" ToolTipService.ToolTip="{Binding AIChat, Source={StaticResource UiLabels}}"><Grid Width="20" Height="20"><Path Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M 9,3.8 C 4.7,3.8 1.5,6.1 1.5,10 C 1.5,12.2 2.5,14 4.4,15.2 L 3.8,18.3 Q 6.2,17.4 7.7,16.3 C 13.2,17.1 17.2,14.7 17.2,10.6"/><Path Fill="{ThemeResource TextFillColorPrimaryBrush}" Data="M 15,0.8 Q 15.7,4.6 19.3,5.3 Q 15.7,6.1 15,9.9 Q 14.3,6.1 10.7,5.3 Q 14.3,4.6 15,0.8 Z"/></Grid></Button>
+     </StackPanel>
+    </Grid>
+   <Grid Grid.Row="1" x:Name="WorkspaceGrid" SizeChanged="Root_SizeChanged" Background="{ThemeResource LayerFillColorDefaultBrush}" Padding="0,0,12,0">
+    <Grid.Resources>
+     <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+       <ResourceDictionary x:Key="Light"><SolidColorBrush x:Key="TaskAccent" Color="#7650B5"/><SolidColorBrush x:Key="TaskSelection" Color="#EEE7FA"/>
+        <StaticResource x:Key="ListViewItemSelectionIndicatorBrush" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="ListViewItemSelectionIndicatorPointerOverBrush" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="ListViewItemSelectionIndicatorPressedBrush" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="TextControlBorderBrushFocused" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="ComboBoxItemPillFillBrush" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="ToggleSwitchFillOn" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="ToggleSwitchStrokeOn" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="AppBarToggleButtonBackgroundChecked" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="AppBarToggleButtonBackgroundCheckedPointerOver" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="AppBarToggleButtonBackgroundCheckedPressed" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="CheckBoxCheckBackgroundFillChecked" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPressed" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="CheckBoxCheckBackgroundStrokeChecked" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="CheckBoxCheckBackgroundStrokeCheckedPressed" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="AccentButtonBackground" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="AccentButtonBackgroundPointerOver" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="AccentButtonBackgroundPressed" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="ListViewItemBackgroundSelected" ResourceKey="TaskSelection"/>
+        <StaticResource x:Key="ListViewItemBackgroundSelectedPointerOver" ResourceKey="TaskSelection"/>
+        <StaticResource x:Key="ListViewItemBackgroundSelectedPressed" ResourceKey="TaskSelection"/>
+       </ResourceDictionary>
+       <ResourceDictionary x:Key="Default"><SolidColorBrush x:Key="TaskAccent" Color="#B79BEA"/><SolidColorBrush x:Key="TaskSelection" Color="#3D2D58"/>
+        <StaticResource x:Key="ListViewItemSelectionIndicatorBrush" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="ListViewItemSelectionIndicatorPointerOverBrush" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="ListViewItemSelectionIndicatorPressedBrush" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="TextControlBorderBrushFocused" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="ComboBoxItemPillFillBrush" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="ToggleSwitchFillOn" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="ToggleSwitchStrokeOn" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="AppBarToggleButtonBackgroundChecked" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="AppBarToggleButtonBackgroundCheckedPointerOver" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="AppBarToggleButtonBackgroundCheckedPressed" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="CheckBoxCheckBackgroundFillChecked" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPressed" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="CheckBoxCheckBackgroundStrokeChecked" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="CheckBoxCheckBackgroundStrokeCheckedPressed" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="AccentButtonBackground" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="AccentButtonBackgroundPointerOver" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="AccentButtonBackgroundPressed" ResourceKey="TaskAccent"/>
+        <StaticResource x:Key="ListViewItemBackgroundSelected" ResourceKey="TaskSelection"/>
+        <StaticResource x:Key="ListViewItemBackgroundSelectedPointerOver" ResourceKey="TaskSelection"/>
+        <StaticResource x:Key="ListViewItemBackgroundSelectedPressed" ResourceKey="TaskSelection"/>
+       </ResourceDictionary>
+       <ResourceDictionary x:Key="HighContrast"><SolidColorBrush x:Key="TaskAccent" Color="{ThemeResource SystemColorWindowTextColor}"/><SolidColorBrush x:Key="TaskSelection" Color="{ThemeResource SystemColorHighlightColor}"/></ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <Style x:Key="TaskCard" TargetType="ListViewItem">
+       <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+       <Setter Property="Margin" Value="0,3"/>
+       <Setter Property="Padding" Value="10,2"/>
+       <Setter Property="CornerRadius" Value="8"/>
+       <Setter Property="BorderThickness" Value="1"/>
+       <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+       <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
+       <Setter Property="Template">
+        <Setter.Value><ControlTemplate TargetType="ListViewItem">
+         <Border x:Name="CardSurface" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+          <VisualStateManager.VisualStateGroups>
+           <VisualStateGroup x:Name="CommonStates">
+            <VisualState x:Name="Normal"/>
+            <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="CardSurface.Background" Value="{ThemeResource ListViewItemBackgroundPointerOver}"/></VisualState.Setters></VisualState>
+            <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="CardSurface.Background" Value="{ThemeResource ListViewItemBackgroundPressed}"/></VisualState.Setters></VisualState>
+            <VisualState x:Name="Selected"><VisualState.Setters><Setter Target="CardSurface.Background" Value="{ThemeResource ListViewItemBackgroundSelected}"/></VisualState.Setters></VisualState>
+            <VisualState x:Name="PointerOverSelected"><VisualState.Setters><Setter Target="CardSurface.Background" Value="{ThemeResource ListViewItemBackgroundSelectedPointerOver}"/></VisualState.Setters></VisualState>
+            <VisualState x:Name="PressedSelected"><VisualState.Setters><Setter Target="CardSurface.Background" Value="{ThemeResource ListViewItemBackgroundSelectedPressed}"/></VisualState.Setters></VisualState>
+           </VisualStateGroup>
+          </VisualStateManager.VisualStateGroups>
+          <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="Center"/>
+         </Border>
+        </ControlTemplate></Setter.Value>
+       </Setter>
+      </Style>
+     </ResourceDictionary>
+    </Grid.Resources>
     <Grid.ColumnDefinitions><ColumnDefinition x:Name="ListColumn" Width="350" MinWidth="260"/><ColumnDefinition x:Name="SplitterColumn" Width="16"/><ColumnDefinition x:Name="EditorColumn" Width="*" MinWidth="300"/></Grid.ColumnDefinitions>
     <Grid x:Name="ListPane" RowSpacing="12" Padding="16,16,0,12">
      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-     <StackPanel><TextBlock x:Name="SectionTitle" Text="Inbox" Style="{StaticResource SubtitleTextBlockStyle}"/><TextBlock x:Name="TaskCount" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/><ToggleSwitch x:Name="FolderNotesSwitch" Header="Show notes in this folder" Visibility="Collapsed" Toggled="FolderNotes_Toggled"/></StackPanel>
-     <AutoSuggestBox x:Name="Search" Grid.Row="1" PlaceholderText="Search tasks" QueryIcon="Find" TextChanged="Search_TextChanged" AutomationProperties.Name="Search tasks"/>
-     <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+     <Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock x:Name="SectionTitle" Text="{Binding Inbox, Source={StaticResource UiLabels}}" Style="{StaticResource SubtitleTextBlockStyle}"/><TextBlock x:Name="TaskCount" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/></StackPanel><Button Grid.Column="1"  Click="NewTask_Click" VerticalAlignment="Top" AutomationProperties.Name="{Binding NewTask, Source={StaticResource UiLabels}}" ToolTipService.ToolTip="{Binding NewTask, Source={StaticResource UiLabels}}"><SymbolIcon Symbol="Add"/></Button></Grid>
+     <AutoSuggestBox x:Name="Search" Grid.Row="1" PlaceholderText="{Binding SearchTasks, Source={StaticResource UiLabels}}" QueryIcon="Find" TextChanged="Search_TextChanged" AutomationProperties.Name="{Binding SearchTasks, Source={StaticResource UiLabels}}"/>
+     <Grid Grid.Row="2"><Grid.RowDefinitions><RowDefinition x:Name="ActiveArea" Height="*"/><RowDefinition x:Name="CompletedArea" Height="0"/></Grid.RowDefinitions>
+     <ScrollViewer x:Name="ActiveTaskScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
       <StackPanel Spacing="12">
-       <TextBlock x:Name="EmptyList" Text="No tasks here yet" Margin="8,24" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-       <ListView x:Name="TasksList" ItemsSource="{x:Bind ActiveTasks}" SelectionMode="Single" SelectionChanged="Task_SelectionChanged"
+       <TextBlock x:Name="EmptyList" Text="{Binding NoTasksHereYet, Source={StaticResource UiLabels}}" Margin="8,24" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+       <ListView ItemContainerStyle="{StaticResource TaskCard}" x:Name="TasksList" ItemsSource="{x:Bind ActiveTasks}" SelectionMode="Single" SelectionChanged="Task_SelectionChanged"
           CanDragItems="True" DragItemsStarting="Tasks_DragItemsStarting" KeyDown="TaskList_KeyDown">
         <ListView.ItemTemplate><DataTemplate x:DataType="vm:TaskRow">
          <Grid Padding="4,10" ColumnSpacing="6" MinHeight="64" HorizontalAlignment="Stretch">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-          <StackPanel Spacing="4"><TextBlock Text="{x:Bind Title}" TextWrapping="Wrap" FontWeight="SemiBold"/><TextBlock Text="{x:Bind Subtitle}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/><Border Visibility="{x:Bind DeadlineVisibility}" Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="4" HorizontalAlignment="Left" Padding="6,2"><TextBlock Text="{x:Bind DeadlineLabel}" Style="{StaticResource CaptionTextBlockStyle}"/></Border></StackPanel>
-          <ToggleButton Grid.Column="1" Tag="{x:Bind Id}" IsChecked="{x:Bind Completed}" Click="Complete_Click" AutomationProperties.Name="Complete task" ToolTipService.ToolTip="Complete task"><FontIcon Glyph="&#xE73E;"/></ToggleButton>
-          <ToggleButton Grid.Column="2" Tag="{x:Bind Id}" IsChecked="{x:Bind Focused}" Click="Focus_Click" AutomationProperties.Name="Add to Today" ToolTipService.ToolTip="Add to Today"><SymbolIcon Symbol="Favorite"/></ToggleButton>
+          <StackPanel Spacing="4"><TextBlock Text="{x:Bind Title}" TextWrapping="Wrap" FontWeight="SemiBold" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Title}"/><TextBlock Text="{x:Bind Subtitle}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/><Border Visibility="{x:Bind DeadlineVisibility}" Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="4" HorizontalAlignment="Left" Padding="6,2"><TextBlock Foreground="{ThemeResource TaskAccent}" Text="{x:Bind DeadlineLabel}" Style="{StaticResource CaptionTextBlockStyle}"/></Border></StackPanel>
+          <ToggleButton Grid.Column="1" Tag="{x:Bind Id}" IsChecked="{x:Bind Completed}" Click="Complete_Click" AutomationProperties.Name="{Binding CompleteTask, Source={StaticResource UiLabels}}" ToolTipService.ToolTip="{Binding CompleteTask, Source={StaticResource UiLabels}}"><FontIcon Glyph="&#xE73E;"/></ToggleButton>
+          <ToggleButton Grid.Column="2" Tag="{x:Bind Id}" IsChecked="{x:Bind Focused}" Click="Focus_Click" AutomationProperties.Name="{Binding AddToToday, Source={StaticResource UiLabels}}" ToolTipService.ToolTip="{Binding AddToToday, Source={StaticResource UiLabels}}"><ToggleButton.Resources><ResourceDictionary><ResourceDictionary.ThemeDictionaries><ResourceDictionary x:Key="Light"><SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="#FFCC00"/><SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="Transparent"/><SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="#FFCC00"/><SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="Transparent"/><SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="#FFCC00"/><SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="Transparent"/></ResourceDictionary><ResourceDictionary x:Key="Default"><SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="#FFD60A"/><SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="Transparent"/><SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="#FFD60A"/><SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="Transparent"/><SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="#FFD60A"/><SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="Transparent"/></ResourceDictionary></ResourceDictionary.ThemeDictionaries></ResourceDictionary></ToggleButton.Resources><FontIcon Glyph="{x:Bind StarGlyph}"/></ToggleButton>
          </Grid>
         </DataTemplate></ListView.ItemTemplate>
-        <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style></ListView.ItemContainerStyle>
+
        </ListView>
-       <Expander x:Name="CompletedExpander" Header="Completed" HorizontalAlignment="Stretch">
-        <ListView x:Name="CompletedList" ItemsSource="{x:Bind CompletedTasks}" SelectionMode="Single" SelectionChanged="Task_SelectionChanged" KeyDown="TaskList_KeyDown">
-         <ListView.ItemTemplate><DataTemplate x:DataType="vm:TaskRow"><Grid ColumnSpacing="12" Padding="4,8"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><ToggleButton Tag="{x:Bind Id}" IsChecked="{x:Bind Completed}" Click="Complete_Click" AutomationProperties.Name="Reopen task"><FontIcon Glyph="&#xE73E;"/></ToggleButton><TextBlock Grid.Column="1" Text="{x:Bind Title}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/></Grid></DataTemplate></ListView.ItemTemplate>
-        </ListView>
-       </Expander>
       </StackPanel>
      </ScrollViewer>
-     <Button Grid.Row="3" Click="NewTask_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"><StackPanel Orientation="Horizontal" Spacing="8"><SymbolIcon Symbol="Add"/><TextBlock Text="Add a task"/></StackPanel></Button>
+     <Border x:Name="CompletedPanel" Grid.Row="1" Visibility="Collapsed" Padding="8" Margin="0,6,0,0" CornerRadius="8" BorderThickness="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+      <ListView ItemContainerStyle="{StaticResource TaskCard}" x:Name="CompletedList" ItemsSource="{x:Bind CompletedTasks}" SelectionMode="Single" SelectionChanged="Task_SelectionChanged" KeyDown="TaskList_KeyDown">
+        <ListView.ItemTemplate><DataTemplate x:DataType="vm:TaskRow"><Grid ColumnSpacing="12" Padding="4,8"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><ToggleButton Tag="{x:Bind Id}" IsChecked="{x:Bind Completed}" Click="Complete_Click" AutomationProperties.Name="{Binding ReopenTask, Source={StaticResource UiLabels}}"><FontIcon Glyph="&#xE73E;"/></ToggleButton><TextBlock Grid.Column="1" Text="{x:Bind Title}" TextDecorations="Strikethrough" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Title}" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/></Grid></DataTemplate></ListView.ItemTemplate>
+        </ListView>
+     </Border>
+     </Grid>
+     <ToggleButton x:Name="CompletedToggle" Grid.Row="3" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Visibility="Collapsed" Click="CompletedToggle_Click"><StackPanel Orientation="Horizontal" Spacing="8"><FontIcon x:Name="CompletedChevron" Glyph="&#xE70E;" FontSize="12"/><TextBlock x:Name="CompletedLabel"/></StackPanel></ToggleButton>
     </Grid>
-    <!-- The invisible resize target is 16 DIP; it adds no hover decoration. -->
     <Thumb x:Name="ResizeHandle" Grid.Column="1" Background="Transparent" IsTabStop="True" UseSystemFocusVisuals="True"
-       AutomationProperties.Name="Resize task list" DragStarted="Resize_DragStarted" DragDelta="Resize_DragDelta" DragCompleted="Resize_DragCompleted" KeyDown="Resize_KeyDown">
-     <Thumb.Template><ControlTemplate TargetType="Thumb"><notes:ResizeCursorGrid Background="Transparent"/></ControlTemplate></Thumb.Template>
+       AutomationProperties.Name="{Binding ResizeTaskList, Source={StaticResource UiLabels}}" DragStarted="Resize_DragStarted" DragDelta="Resize_DragDelta" DragCompleted="Resize_DragCompleted" KeyDown="Resize_KeyDown">
+     <Thumb.Template>
+      <ControlTemplate TargetType="Thumb">
+       <notes:ResizeCursorGrid Background="Transparent">
+        <Border Width="1" HorizontalAlignment="Center" Background="{ThemeResource DividerStrokeColorDefaultBrush}" IsHitTestVisible="False"/>
+       </notes:ResizeCursorGrid>
+      </ControlTemplate>
+     </Thumb.Template>
     </Thumb>
-    <Grid x:Name="DetailPane" Grid.Column="2" RowSpacing="12" Padding="8,8,0,12">
+    <Grid x:Name="DetailPane" Grid.Column="2" Padding="8,8,0,12">
      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-     <CommandBar DefaultLabelPosition="Collapsed" Background="Transparent" HorizontalContentAlignment="Left">
-      <AppBarButton x:Name="BackButton" Icon="Back" Label="Back" Click="Back_Click" Visibility="Collapsed"/>
-      <AppBarButton Icon="Edit" Label="New task" Click="NewTask_Click"/>
-      <AppBarButton x:Name="AddItemButton" Icon="Bullets" Label="Add subtask" Click="AddItem_Click" IsEnabled="False"/>
-      <AppBarButton x:Name="DeadlineButton" Icon="Clock" Label="Task deadline" IsEnabled="False" Click="Deadline_Click">
-       <AppBarButton.Flyout><Flyout Placement="Bottom"><StackPanel Spacing="12" Width="300">
-        <TextBlock Text="Task deadline" Style="{StaticResource SubtitleTextBlockStyle}"/>
-        <CalendarDatePicker x:Name="DeadlineDate" Header="Date" PlaceholderText="Choose a date"/>
-        <StackPanel Orientation="Horizontal" Spacing="8"><Button Content="Today" Click="DeadlineToday_Click"/><Button Content="Tomorrow" Click="DeadlineTomorrow_Click"/></StackPanel>
-        <ToggleSwitch x:Name="IncludeTime" Header="Include time" Toggled="IncludeTime_Toggled"/>
-        <TimePicker x:Name="DeadlineTime" Header="Time" Visibility="Collapsed"/>
-        <StackPanel Orientation="Horizontal" Spacing="8"><Button Content="Clear" Click="ClearDeadline_Click"/><Button Content="Apply" Style="{StaticResource AccentButtonStyle}" Click="ApplyDeadline_Click"/></StackPanel>
-       </StackPanel></Flyout></AppBarButton.Flyout>
-      </AppBarButton>
-      <AppBarButton x:Name="PlanTimeButton" Icon="Calendar" Label="Plan time for task" Click="PlanTime_Click" IsEnabled="False"/>
-      <AppBarButton x:Name="CopyTaskButton" Icon="Copy" Label="Copy whole task" Click="CopyTask_Click" IsEnabled="False"/>
-      <AppBarButton x:Name="DeleteButton" Icon="Delete" Label="Delete task" Click="DeleteTask_Click" IsEnabled="False"/>
-     </CommandBar>
-     <TextBlock x:Name="EmptyEditor" Grid.Row="1" Text="Select a task to see its details" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+     <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Left">
+      <Button Style="{StaticResource EditorIconButtonStyle}" x:Name="BackButton" AutomationProperties.Name="{Binding CommandBack, Source={StaticResource UiLabels}}" ToolTipService.ToolTip="{Binding CommandBack, Source={StaticResource UiLabels}}" Click="Back_Click" Visibility="Collapsed"><SymbolIcon Symbol="Back"/></Button>
+      <StackPanel x:Name="TaskActions" Orientation="Horizontal" Spacing="6" Visibility="Collapsed" Margin="0,0,0,10">
+      <Button x:Name="EditorComplete" Style="{StaticResource EditorIconButtonStyle}" Width="Auto" Padding="10,0"
+              AutomationProperties.Name="{Binding CompleteTask, Source={StaticResource UiLabels}}" ToolTipService.ToolTip="{Binding CompleteTask, Source={StaticResource UiLabels}}" Click="EditorComplete_Click">
+       <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon FontSize="16" Glyph="&#xE73E;"/><TextBlock x:Name="CompletionCaption" Text="{Binding MarkDone, Source={StaticResource UiLabels}}"/></StackPanel>
+      </Button>
+      <ToggleButton Style="{StaticResource EditorIconButtonStyle}" x:Name="EditorFocus" AutomationProperties.Name="{Binding AddToToday, Source={StaticResource UiLabels}}" ToolTipService.ToolTip="{Binding AddToToday, Source={StaticResource UiLabels}}" Click="EditorFocus_Click"><ToggleButton.Resources><ResourceDictionary><ResourceDictionary.ThemeDictionaries><ResourceDictionary x:Key="Light"><SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="#FFCC00"/><SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="Transparent"/><SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="#FFCC00"/><SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="Transparent"/><SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="#FFCC00"/><SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="Transparent"/></ResourceDictionary><ResourceDictionary x:Key="Default"><SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="#FFD60A"/><SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="Transparent"/><SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="#FFD60A"/><SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="Transparent"/><SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="#FFD60A"/><SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="Transparent"/></ResourceDictionary></ResourceDictionary.ThemeDictionaries></ResourceDictionary></ToggleButton.Resources><FontIcon x:Name="EditorStar"/></ToggleButton>
+      <Button Style="{StaticResource EditorIconButtonStyle}" x:Name="DeadlineButton" AutomationProperties.Name="{Binding CommandTaskdeadline, Source={StaticResource UiLabels}}" ToolTipService.ToolTip="{Binding CommandTaskdeadline, Source={StaticResource UiLabels}}" IsEnabled="False" Click="Deadline_Click">
+       <Button.Flyout><Flyout Placement="Bottom"><StackPanel Spacing="12" Width="300">
+        <TextBlock Text="{Binding TaskDeadline, Source={StaticResource UiLabels}}" Style="{StaticResource SubtitleTextBlockStyle}"/>
+        <CalendarDatePicker x:Name="DeadlineDate" Header="{Binding Date, Source={StaticResource UiLabels}}" PlaceholderText="{Binding ChooseADate, Source={StaticResource UiLabels}}"/>
+        <StackPanel Orientation="Horizontal" Spacing="8"><Button Content="{Binding Today, Source={StaticResource UiLabels}}" Click="DeadlineToday_Click"/><Button Content="{Binding Tomorrow, Source={StaticResource UiLabels}}" Click="DeadlineTomorrow_Click"/></StackPanel>
+        <ToggleSwitch x:Name="IncludeTime" Header="{Binding IncludeTime, Source={StaticResource UiLabels}}" Toggled="IncludeTime_Toggled"/>
+        <TimePicker x:Name="DeadlineTime" Header="{Binding Time, Source={StaticResource UiLabels}}" Visibility="Collapsed"/>
+        <StackPanel Orientation="Horizontal" Spacing="8"><Button Content="{Binding Clear, Source={StaticResource UiLabels}}" Click="ClearDeadline_Click"/><Button Content="{Binding Apply, Source={StaticResource UiLabels}}" Style="{StaticResource AccentButtonStyle}" Click="ApplyDeadline_Click"/></StackPanel>
+       </StackPanel></Flyout></Button.Flyout><SymbolIcon Symbol="Clock"/>
+      </Button>
+      <Button Style="{StaticResource EditorIconButtonStyle}" x:Name="DeleteButton" AutomationProperties.Name="{Binding CommandDeletetask, Source={StaticResource UiLabels}}" ToolTipService.ToolTip="{Binding CommandDeletetask, Source={StaticResource UiLabels}}" Click="DeleteTask_Click" IsEnabled="False"><SymbolIcon Symbol="Delete"/></Button>
+      </StackPanel>
+     </StackPanel>
+     <TextBlock x:Name="EmptyEditor" Grid.Row="1" Text="{Binding SelectATaskToSeeItsDetails, Source={StaticResource UiLabels}}" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
      <ScrollViewer Grid.Row="1" x:Name="EditorScroll" Visibility="Collapsed" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
       <StackPanel Spacing="16" Padding="8,8,16,16">
-       <Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <ComboBox x:Name="Location" Header="Folder" DisplayMemberPath="Name" SelectedValuePath="Key" HorizontalAlignment="Stretch"/>
-        <ToggleButton x:Name="EditorFocus" Grid.Column="1" VerticalAlignment="Bottom" Click="EditorFocus_Click" AutomationProperties.Name="Add to Today" ToolTipService.ToolTip="Add to Today"><SymbolIcon Symbol="Favorite"/></ToggleButton>
-       </Grid>
-       <TextBlock x:Name="CreatedAt" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-       <TextBox x:Name="TaskTitle" Header="Task" PlaceholderText="Task title" TextWrapping="Wrap" AcceptsReturn="True" FontSize="24" KeyDown="Title_KeyDown"/>
-       <TextBox x:Name="Description" Header="Description" PlaceholderText="Add a description" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="120" KeyDown="Description_KeyDown"/>
-       <TextBlock x:Name="DeadlineSummary" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+       <StackPanel Spacing="6">
+        <Grid ColumnSpacing="8">
+         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+         <ComboBox x:Name="Location" AutomationProperties.Name="{Binding Folder, Source={StaticResource UiLabels}}" DisplayMemberPath="Name" SelectedValuePath="Key" HorizontalAlignment="Left" MaxWidth="180" MinWidth="110"/>
+         <TextBlock x:Name="CreatedAt" Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+        </Grid>
+        <TextBox x:Name="TaskTitle" AutomationProperties.Name="{Binding TaskTitle, Source={StaticResource UiLabels}}" PlaceholderText="{Binding TaskTitle, Source={StaticResource UiLabels}}" TextWrapping="Wrap" AcceptsReturn="True" FontSize="24" KeyDown="Title_KeyDown"/>
+       </StackPanel>
+       <TextBox x:Name="Description" AutomationProperties.Name="{Binding Description, Source={StaticResource UiLabels}}" PlaceholderText="{Binding AddADescription, Source={StaticResource UiLabels}}" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="120" KeyDown="Description_KeyDown"/>
+       <TextBlock x:Name="DeadlineSummary" Visibility="Collapsed" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
        <StackPanel x:Name="ScheduledBlocks" Spacing="6" Visibility="Collapsed"/>
-       <TextBlock x:Name="ChecklistHeading" Text="Subtasks" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+       <TextBlock x:Name="ChecklistHeading" Text="{Binding Subtasks, Source={StaticResource UiLabels}}" Style="{StaticResource BodyStrongTextBlockStyle}"/>
        <ListView x:Name="Checklist" ItemsSource="{x:Bind ChecklistItems}" SelectionMode="None" CanDragItems="True" CanReorderItems="True" AllowDrop="True" DragItemsCompleted="Checklist_DragItemsCompleted">
-        <ListView.ItemTemplate><DataTemplate x:DataType="vm:ChecklistRow"><Grid Padding="0,4" ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><CheckBox Tag="{x:Bind Id}" IsChecked="{x:Bind Completed}" Click="ItemComplete_Click" AutomationProperties.Name="Complete subtask"/><Button Grid.Column="1" Tag="{x:Bind Id}" Click="RenameItem_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0"><TextBlock Text="{x:Bind Title}" TextWrapping="Wrap"/></Button><Button Grid.Column="2" Tag="{x:Bind Id}" Click="DeleteItem_Click" AutomationProperties.Name="Delete subtask" ToolTipService.ToolTip="Delete subtask"><SymbolIcon Symbol="Delete"/></Button></Grid></DataTemplate></ListView.ItemTemplate>
+        <ListView.ItemTemplate><DataTemplate x:DataType="vm:ChecklistRow"><Grid Padding="0,4" ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><CheckBox Tag="{x:Bind Id}" IsChecked="{x:Bind Completed}" Click="ItemComplete_Click" AutomationProperties.Name="{Binding CompleteSubtask, Source={StaticResource UiLabels}}"/><Button Grid.Column="1" Tag="{x:Bind Id}" Click="RenameItem_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0"><TextBlock Text="{x:Bind Title}" TextWrapping="Wrap"/></Button><Button Grid.Column="2" Tag="{x:Bind Id}" Click="DeleteItem_Click" AutomationProperties.Name="{Binding DeleteSubtask, Source={StaticResource UiLabels}}" ToolTipService.ToolTip="{Binding DeleteSubtask, Source={StaticResource UiLabels}}"><SymbolIcon Symbol="Delete"/></Button></Grid></DataTemplate></ListView.ItemTemplate>
         <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style></ListView.ItemContainerStyle>
        </ListView>
-       <Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBox x:Name="NewItemTitle" AcceptsReturn="True" TextWrapping="Wrap" PlaceholderText="Add a subtask" KeyDown="NewItem_KeyDown" AutomationProperties.Name="New subtask"/><Button x:Name="CreateSubtaskButton" Grid.Column="1" Click="CreateItem_Click" AutomationProperties.Name="Add subtask"><SymbolIcon Symbol="Add"/></Button></Grid>
-       <StackPanel Orientation="Horizontal" Spacing="8"><Button Content="Save changes" Click="SaveTask_Click" Style="{StaticResource AccentButtonStyle}"/><ToggleButton x:Name="EditorComplete" Content="Completed" Click="EditorComplete_Click"/></StackPanel>
+       <Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBox x:Name="NewItemTitle" AcceptsReturn="True" TextWrapping="Wrap" PlaceholderText="{Binding AddASubtask, Source={StaticResource UiLabels}}" KeyDown="NewItem_KeyDown" AutomationProperties.Name="{Binding NewSubtask, Source={StaticResource UiLabels}}"/><Button x:Name="CreateSubtaskButton" Grid.Column="1" Click="CreateItem_Click" AutomationProperties.Name="{Binding AddSubtask, Source={StaticResource UiLabels}}"><SymbolIcon Symbol="Add"/></Button></Grid>
       </StackPanel>
      </ScrollViewer>
     </Grid>
    </Grid>
-   <notes:NotesWorkspace x:Name="NotesView" Visibility="Collapsed"/>
+   <notes:NotesWorkspace Grid.Row="1" x:Name="NotesView" Visibility="Collapsed"/>
    </Grid>
-   <Thumb x:Name="PanelResize" Grid.Column="1" Visibility="Collapsed" Background="Transparent" IsTabStop="True" UseSystemFocusVisuals="True" AutomationProperties.Name="Resize right panel" DragStarted="PanelResize_Started" DragDelta="PanelResize_Delta" KeyDown="PanelResize_KeyDown">
+   <Thumb x:Name="PanelResize" Grid.Column="1" Visibility="Collapsed" Background="Transparent" IsTabStop="True" UseSystemFocusVisuals="True" AutomationProperties.Name="{Binding ResizeRightPanel, Source={StaticResource UiLabels}}" DragStarted="PanelResize_Started" DragDelta="PanelResize_Delta" KeyDown="PanelResize_KeyDown">
     <Thumb.Template><ControlTemplate TargetType="Thumb"><notes:ResizeCursorGrid Background="Transparent"/></ControlTemplate></Thumb.Template>
    </Thumb>
-   <notes:CalendarWorkspace x:Name="CalendarView" Grid.Column="2" Visibility="Collapsed"/>
-   <notes:ChatWorkspace x:Name="ChatView" Grid.Column="2" Visibility="Collapsed"/>
+   <notes:CalendarWorkspace CloseRequested="CalendarCloseRequested" x:Name="CalendarView" Grid.Column="2" Visibility="Collapsed"/>
+   <notes:ChatWorkspace CloseRequested="ChatCloseRequested" AssistantSettingsRequested="AssistantSettingsRequested" x:Name="ChatView" Grid.Column="2" Visibility="Collapsed"/>
    </Grid>
   </NavigationView>
-  <StackPanel Grid.Row="2" Spacing="4" Padding="12,4">
-   <Grid x:Name="GlobalRecording" Visibility="Collapsed" ColumnSpacing="8" Padding="0,4">
-    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-    <TextBlock x:Name="GlobalRecordingStatus" VerticalAlignment="Center" TextWrapping="Wrap" MaxLines="2"/>
-    <Button x:Name="GlobalRecordingPause" Grid.Column="1" Content="Pause" Click="GlobalRecordingPause_Click"/>
-    <Button Grid.Column="2" Content="Stop recording" Click="GlobalRecordingStop_Click"/>
-   </Grid>
+  <StackPanel Grid.Row="2" Spacing="4">
    <InfoBar x:Name="ErrorBar" IsOpen="False" IsClosable="True" Severity="Error"/>
-   <Grid ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-    <TextBlock x:Name="SyncStatus" Text="Opening library…" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"/>
-    <Button x:Name="QueueButton" Grid.Column="1" Content="Review failed changes" Visibility="Collapsed" Click="Queue_Click"/>
-    <Button x:Name="SyncButton" Grid.Column="2" Content="Sync" Click="Sync_Click" IsEnabled="False"/>
-   </Grid>
   </StackPanel>
  </Grid>
 </Window>

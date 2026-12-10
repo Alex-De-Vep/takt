@@ -1,3 +1,4 @@
+using Takt.Windows.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System.Globalization;
@@ -14,31 +15,45 @@ public sealed partial class ChatWorkspace
         bool handled = message.Applied?.Contains(proposal.Id, StringComparer.OrdinalIgnoreCase) == true;
         bool dismissed = message.Dismissed?.Contains(proposal.Id, StringComparer.OrdinalIgnoreCase) == true;
         var panel = new StackPanel { Spacing = 8 };
-        string kind = proposal.Kind switch { "task" => "New task", "taskEdit" => "Task changes", "note" => "New note", "noteEdit" => "Note changes", "event" => "New event", _ => "Proposal" };
-        panel.Children.Add(new TextBlock { Text = kind + (proposal.Title is { } title ? " · " + title : ""), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-        if (proposal.Text is { Length: > 0 } text) panel.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxLines = 5, IsTextSelectionEnabled = true });
-        if (proposal.Date is { } date) panel.Children.Add(new TextBlock { Text = "Deadline: " + date + (proposal.Time is null ? "" : " · " + proposal.Time) });
+        string kind = proposal.Kind switch { "task" => "New task", "taskEdit" => "Task changes", "note" => LabelExtension.Get("New note"), "noteEdit" => "Note changes", "event" => "New event", _ => "Proposal" };
+        panel.Children.Add(new TextBlock { Text = LabelExtension.Get(kind) + (proposal.Title is { } title ? " · " + title : ""), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+        if (proposal.Text is { Length: > 0 } text) panel.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxLines = proposal.Kind == "task" ? 0 : 5, IsTextSelectionEnabled = true });
+        if (proposal.Kind == "task")
+            foreach (var item in proposal.Subtasks ?? [])
+                panel.Children.Add(new TextBlock { Text = "☐  " + item, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
+        if (proposal.Date is { } date) panel.Children.Add(new TextBlock { Text = LabelExtension.Get("Deadline") + " · " + date + (proposal.Time is null ? "" : " · " + proposal.Time) });
         if (proposal.Start is { } start) panel.Children.Add(new TextBlock { Text = "Starts: " + start, TextWrapping = TextWrapping.Wrap });
         if (handled || dismissed)
         {
             panel.Children.Add(new TextBlock
             {
-                Text = dismissed ? "Dismissed" : proposalResults.GetValueOrDefault(proposal.Id, "Already handled — check the result in your library"),
+                Text = dismissed ? LabelExtension.Get("Dismissed") : proposal.Kind == "task" ? LabelExtension.Get("Task created") : LabelExtension.Get(proposalResults.GetValueOrDefault(proposal.Id, "Already handled — check the result in your library")),
                 TextWrapping = TextWrapping.Wrap
             });
         }
+        else if (proposal.Kind == "task")
+        {
+            var apply = new Button { Content = LabelExtension.Get("Apply"), IsEnabled = !IsBusy };
+            apply.Click += async (_, _) => await Guard(() => RunHistoryAsync(async (scope, version) =>
+            {
+                var found = FindProposal(message.Id, proposal.Id);
+                if (found.Message.Context is not { } context || context.Workspace != scope) throw new ReviewFailure(LabelExtension.Get("The attached item is unavailable. Check your selection."));
+                await ApplyPreparedAsync(message.Id, found.Proposal, context, "apply", scope, version, recordReview: false);
+            }));
+            panel.Children.Add(apply);
+        }
         else
         {
-            var review = new Button { Content = "Review change…", IsEnabled = !IsBusy };
+            var review = new Button { Content = LabelExtension.Get("Review change…"), IsEnabled = !IsBusy };
             review.Click += async (_, _) => await Guard(() => RunHistoryAsync((scope, version) => ReviewProposalAsync(message.Id, proposal.Id, scope, version)));
             panel.Children.Add(review);
             if (message.Context is { } original && (original.Task is not null || original.Note is not null || original.Folder is not null))
             {
-                var refresh = new Button { Content = "Refresh context…", IsEnabled = !IsBusy };
+                var refresh = new Button { Content = LabelExtension.Get("Refresh context…"), IsEnabled = !IsBusy };
                 refresh.Click += async (_, _) => await Guard(() => RunHistoryAsync((scope, version) => RefreshProposalContextAsync(message.Id, proposal.Id, scope, version)));
                 panel.Children.Add(refresh);
             }
-            var dismiss = new Button { Content = "Dismiss", IsEnabled = !IsBusy };
+            var dismiss = new Button { Content = LabelExtension.Get("Dismiss"), IsEnabled = !IsBusy };
             dismiss.Click += async (_, _) => await Guard(() => RunHistoryAsync((_, _) => DismissProposalAsync(message.Id, proposal.Id)));
             panel.Children.Add(dismiss);
         }
@@ -84,9 +99,9 @@ public sealed partial class ChatWorkspace
         string notice = "Review the generated text with the latest details from the original record.";
         if (previous.Folder is not null && context.Folder is null && original.Proposal.Kind is ("task" or "note"))
             notice += " The original folder is gone. The new item will go to Inbox.";
-        var review = new ContentDialog { XamlRoot = XamlRoot, Title = "Review refreshed context", Content = new StackPanel { Spacing = 12, Children = {
+        var review = new ContentDialog { XamlRoot = XamlRoot, Title = LabelExtension.Get("Review refreshed context"), Content = new StackPanel { Spacing = 12, Children = {
             new TextBlock { Text = notice, TextWrapping = TextWrapping.Wrap },
-            new TextBox { Text = ContextPreview(context), IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 380 } } }, PrimaryButtonText = "Use for next review", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
+            new TextBox { Text = ContextPreview(context), IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 380 } } }, PrimaryButtonText = LabelExtension.Get("Use for next review"), CloseButtonText = LabelExtension.Get("Cancel"), DefaultButton = ContentDialogButton.Close };
         activeDialog = review; ContentDialogResult choice;
         try { choice = await review.ShowAsync(); }
         finally { if (ReferenceEquals(activeDialog, review)) activeDialog = null; }
@@ -98,40 +113,40 @@ public sealed partial class ChatWorkspace
         var found = FindProposal(messageId, proposalId); var proposal = found.Proposal;
         var context = reviewContexts.GetValueOrDefault(proposalId) ?? found.Message.Context ?? throw new ReviewFailure("This proposal has no captured context.");
         if (context.Workspace != scope) throw new ReviewFailure("Return to this proposal's library before applying it.");
-        var title = new TextBox { Header = "Title", Text = proposal.Title ?? "", MaxLength = 16000, TextWrapping = TextWrapping.Wrap };
-        var body = new TextBox { Header = "Text", Text = proposal.Text ?? "", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 96, MaxHeight = 220, MaxLength = 128000 };
-        var changeTitle = new CheckBox { Content = "Change title", IsChecked = proposal.Kind is "task" or "note" or "event" || proposal.Title is not null };
-        var changeText = new CheckBox { Content = "Change text", IsChecked = proposal.Kind is "task" or "note" or "event" || proposal.Text is not null };
+        var title = new TextBox { Header = LabelExtension.Get("Title"), Text = proposal.Title ?? "", MaxLength = 16000, TextWrapping = TextWrapping.Wrap };
+        var body = new TextBox { Header = LabelExtension.Get("Text"), Text = proposal.Text ?? "", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 96, MaxHeight = 220, MaxLength = 128000 };
+        var changeTitle = new CheckBox { Content = LabelExtension.Get("Change title"), IsChecked = proposal.Kind is "task" or "note" or "event" || proposal.Title is not null };
+        var changeText = new CheckBox { Content = LabelExtension.Get("Change text"), IsChecked = proposal.Kind is "task" or "note" or "event" || proposal.Text is not null };
         title.IsEnabled = changeTitle.IsChecked == true; body.IsEnabled = changeText.IsChecked == true;
         changeTitle.Click += (_, _) => title.IsEnabled = changeTitle.IsChecked == true;
         changeText.Click += (_, _) => body.IsEnabled = changeText.IsChecked == true;
-        var panel = new StackPanel { Spacing = 12, Children = { new TextBlock { Text = "Review every field before applying. Changes target the captured context shown here.", TextWrapping = TextWrapping.Wrap }, new TextBlock { Text = ContextPreview(context), TextWrapping = TextWrapping.Wrap, MaxLines = 8 }, changeTitle, title, changeText, body } };
-        var subtasks = new TextBox { Header = "Subtasks (one per line)", Text = string.Join("\n", proposal.Subtasks ?? []), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 64, MaxHeight = 160, MaxLength = 32000 };
-        var changeSubtasks = new CheckBox { Content = "Add subtasks", IsChecked = proposal.Subtasks is not null };
-        var deadline = new CalendarDatePicker { Header = "Deadline date", Date = ParseDay(proposal.Date) };
-        var includeTime = new CheckBox { Content = "Include deadline time", IsChecked = proposal.Time is not null };
-        var time = new TimePicker { Header = "Deadline time", SelectedTime = ParseTime(proposal.Time), IsEnabled = proposal.Time is not null };
+        var panel = new StackPanel { Spacing = 12, Children = { new TextBlock { Text = LabelExtension.Get("Review every field before applying. Changes target the captured context shown here."), TextWrapping = TextWrapping.Wrap }, new TextBlock { Text = ContextPreview(context), TextWrapping = TextWrapping.Wrap, MaxLines = 8 }, changeTitle, title, changeText, body } };
+        var subtasks = new TextBox { Header = LabelExtension.Get("Subtasks (one per line)"), Text = string.Join("\n", proposal.Subtasks ?? []), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 64, MaxHeight = 160, MaxLength = 32000 };
+        var changeSubtasks = new CheckBox { Content = LabelExtension.Get("Add subtasks"), IsChecked = proposal.Subtasks is not null };
+        var deadline = new CalendarDatePicker { Header = LabelExtension.Get("Deadline date"), Date = ParseDay(proposal.Date) };
+        var includeTime = new CheckBox { Content = LabelExtension.Get("Include deadline time"), IsChecked = proposal.Time is not null };
+        var time = new TimePicker { Header = LabelExtension.Get("Deadline time"), SelectedTime = ParseTime(proposal.Time), IsEnabled = proposal.Time is not null };
         includeTime.Click += (_, _) => time.IsEnabled = includeTime.IsChecked == true;
-        var clearDate = new CheckBox { Content = "Remove deadline", IsChecked = proposal.ClearDate == true };
-        var today = new CheckBox { Content = "Today plan (mixed means keep current value)", IsThreeState = true, IsChecked = proposal.Today };
-        var completed = new CheckBox { Content = "Completed (mixed means keep current value)", IsThreeState = true, IsChecked = proposal.Completed };
+        var clearDate = new CheckBox { Content = LabelExtension.Get("Remove deadline"), IsChecked = proposal.ClearDate == true };
+        var today = new CheckBox { Content = LabelExtension.Get("Today plan (mixed means keep current value)"), IsThreeState = true, IsChecked = proposal.Today };
+        var completed = new CheckBox { Content = LabelExtension.Get("Completed (mixed means keep current value)"), IsThreeState = true, IsChecked = proposal.Completed };
         if (proposal.Kind is "task" or "taskEdit")
         {
-            foreach (var item in new UIElement[] { changeSubtasks, subtasks, deadline, includeTime, time, clearDate, new TextBlock { Text = "Deadlines do not change Today, This Week or Month plans.", TextWrapping = TextWrapping.Wrap }, today, completed }) panel.Children.Add(item);
+            foreach (var item in new UIElement[] { changeSubtasks, subtasks, deadline, includeTime, time, clearDate, new TextBlock { Text = LabelExtension.Get("Deadlines do not change Today, This Week or Month plans."), TextWrapping = TextWrapping.Wrap }, today, completed }) panel.Children.Add(item);
         }
-        var noteMode = new ComboBox { Header = "How to apply text", ItemsSource = new[] { "Append to note", "Replace note text" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var noteMode = new ComboBox { Header = LabelExtension.Get("How to apply text"), ItemsSource = new[] { LabelExtension.Get("Append to note"), LabelExtension.Get("Replace note text") }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         if (proposal.Kind == "noteEdit")
         {
             panel.Children.Add(noteMode);
-            panel.Children.Add(new TextBlock { Text = "Append keeps the existing text, formatting and images. Replace changes the text and its formatting; existing images are kept at the end.", TextWrapping = TextWrapping.Wrap });
+            panel.Children.Add(new TextBlock { Text = LabelExtension.Get("Append keeps the existing text, formatting and images. Replace changes the text and its formatting; existing images are kept at the end."), TextWrapping = TextWrapping.Wrap });
         }
         bool eventProposal = proposal.Kind == "event";
-        var startDay = new CalendarDatePicker { Header = "Start date", Date = ParseEventDay(proposal.Start) };
-        var endDay = new CalendarDatePicker { Header = "End date", Date = ParseEventDay(proposal.End) };
-        var startTime = new TimePicker { Header = "Start time", SelectedTime = ParseEventTime(proposal.Start) };
-        var endTime = new TimePicker { Header = "End time", SelectedTime = ParseEventTime(proposal.End) };
-        var allDay = new CheckBox { Content = "All-day event", IsChecked = proposal.AllDay == true };
-        var location = new TextBox { Header = "Location", Text = proposal.Location ?? "", MaxLength = 16000 };
+        var startDay = new CalendarDatePicker { Header = LabelExtension.Get("Start date"), Date = ParseEventDay(proposal.Start) };
+        var endDay = new CalendarDatePicker { Header = LabelExtension.Get("End date"), Date = ParseEventDay(proposal.End) };
+        var startTime = new TimePicker { Header = LabelExtension.Get("Start time"), SelectedTime = ParseEventTime(proposal.Start) };
+        var endTime = new TimePicker { Header = LabelExtension.Get("End time"), SelectedTime = ParseEventTime(proposal.End) };
+        var allDay = new CheckBox { Content = LabelExtension.Get("All-day event"), IsChecked = proposal.AllDay == true };
+        var location = new TextBox { Header = LabelExtension.Get("Location"), Text = proposal.Location ?? "", MaxLength = 16000 };
         if (eventProposal)
         {
             startTime.IsEnabled = endTime.IsEnabled = proposal.AllDay != true;
@@ -140,7 +155,7 @@ public sealed partial class ChatWorkspace
         }
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap }; panel.Children.Add(error);
         ChatProposal? edited = null;
-        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "Review proposed change", Content = new ScrollViewer { Content = panel, MaxHeight = 620 }, PrimaryButtonText = "Apply change", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
+        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = LabelExtension.Get("Review proposed change"), Content = new ScrollViewer { Content = panel, MaxHeight = 620 }, PrimaryButtonText = LabelExtension.Get("Apply change"), CloseButtonText = LabelExtension.Get("Cancel"), DefaultButton = ContentDialogButton.Close };
         dialog.PrimaryButtonClick += (_, args) =>
         {
             try
@@ -168,22 +183,28 @@ public sealed partial class ChatWorkspace
         try { choice = await dialog.ShowAsync(); }
         finally { if (ReferenceEquals(activeDialog, dialog)) activeDialog = null; }
         if (choice != ContentDialogResult.Primary || edited is null) return;
+        await ApplyPreparedAsync(messageId, edited, context, proposal.Kind == "noteEdit" ? noteMode.SelectedIndex == 0 ? "append" : "replace" : "apply", scope, version, recordReview: true);
+    }
+    private async Task ApplyPreparedAsync(string messageId, ChatProposal edited, ChatContext context, string mode, string scope, long version, bool recordReview)
+    {
         if (!SameHistoryScope(scope, version)) return;
+        var proposalId = edited.Id;
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); applying = finished.Task; UpdateControls(); RenderMessages();
         try
         {
             FindProposal(messageId, proposalId);
-            // Keep generated messages immutable. The review records the actual
-            // edited fields/context as audit text, without a second executable card.
-            var audit = new ChatMessage(Guid.NewGuid().ToString("D"), "user", ReviewAudit(edited), DateTimeOffset.UtcNow, [], context);
-            thread = thread! with { Messages = [..thread.Messages, audit], UpdatedAt = DateTimeOffset.UtcNow };
-            await SaveThreadAsync();
-            if (!SameHistoryScope(scope, version)) return;
+            if (recordReview)
+            {
+                var audit = new ChatMessage(Guid.NewGuid().ToString("D"), "user", ReviewAudit(edited), DateTimeOffset.UtcNow, [], context);
+                thread = thread! with { Messages = [..thread.Messages, audit], UpdatedAt = DateTimeOffset.UtcNow };
+                await SaveThreadAsync();
+                if (!SameHistoryScope(scope, version)) return;
+            }
             string status;
-            try { status = await applyProposal(edited, context, proposal.Kind == "noteEdit" ? noteMode.SelectedIndex == 0 ? "append" : "replace" : "apply"); }
+            try { status = await applyProposal(edited, context, mode); }
             catch (Exception failure) when (failure is ArgumentException or InvalidOperationException or InvalidDataException or FormatException or OverflowException)
             { throw new ReviewFailure(failure.Message + " Refresh context and review the generated text before trying again."); }
-            catch
+            catch when (edited.Kind != "task")
             {
                 MarkHandled(messageId, proposalId, "Check result — the operation could not be confirmed"); await SaveThreadAsync();
                 throw new ReviewFailure("The operation's result is uncertain. Check your library before creating another proposal; this card is disabled to avoid duplicates.");

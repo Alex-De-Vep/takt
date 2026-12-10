@@ -9,6 +9,8 @@ namespace Takt.Windows.Services;
 
 public sealed record NoteAudioClip(string Id, string Path, TimeSpan Duration, DateTime Created, string Name = "Recording")
 {
+    public string DisplayName => Name == "Recording" ? Localization.LabelExtension.Get(Name) : Name;
+    public string Details => $"{(int)Duration.TotalMinutes:00}:{Duration.Seconds:00} · {Created:g}";
     public override string ToString() => $"{Name} · {(int)Duration.TotalMinutes:00}:{Duration.Seconds:00} · {Created:g}";
 }
 public sealed class NoteAudioLibrary

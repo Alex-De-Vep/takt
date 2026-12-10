@@ -1,4 +1,5 @@
 using CommunityToolkit.WinUI.Notifications;
+using Takt.Windows.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -47,6 +48,7 @@ public sealed partial class MainWindow : Window
     private Library library = Library.Empty;
     private Entity? draft;
     private string? draftWorkspace, draftLocation;
+    private string? newDraftId;
     private bool draftNeedsRecovery;
     private string section = "inbox";
     private bool rendering, ready, syncing, navigating, editing, closing;
@@ -59,6 +61,13 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent(); InitializeTaskAutosave(); InitializeLiveSync();
+        Root.GotFocus += TrackEditFocus;
+        EditMenu.GettingFocus += (_, _) =>
+        {
+            foreach (var item in EditMenu.Items.OfType<MenuFlyoutItem>())
+                item.IsEnabled = CanEdit((string)item.Tag);
+        };
+        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Resources", "Takt.ico"));
         ExtendsContentIntoTitleBar = true; SetTitleBar(TitleDragRegion);
         AppWindow.Resize(new global::Windows.Graphics.SizeInt32(1280, 820));
         store = new PlannerStore(Path.Combine(Preferences.DirectoryPath, "tasks.sqlite"));
@@ -69,7 +78,9 @@ public sealed partial class MainWindow : Window
         NotesView.TasksRequested += (_, _) => { _ = Guard(() => ChangeSectionAsync(section, false)); };
         calendar = new LocalCalendarProvider(Path.Combine(Preferences.DirectoryPath, "calendar.sqlite"));
         CalendarView.Initialize(calendar, this);
-        ChatView.Initialize(Preferences.DirectoryPath, this, CaptureChatContextAsync, ApplyChatProposalAsync);
+        NotesView.SelectionUpdated += (_, _) => RefreshChatSelection();
+        NotesView.SelectSpeechModelAsync = ChatView.ChooseSpeechModelAsync;
+        ChatView.Initialize(Preferences.DirectoryPath, this, CaptureChatContextAsync, ApplyChatProposalAsync, CaptureSelectedChatContextAsync, ReadFolderMaterialAsync, OpenChatItemAsync);
         ChatView.Changed += (_, _) => { if (!closing) { _ = Guard(ReloadAsync); _ = Guard(SynchronizeAsync); } };
         CalendarView.Changed += (_, _) => { calendarLinkSnapshot = null; _ = Guard(ReloadAsync); };
         CalendarView.TaskRequested += (_, args) => { _ = Guard(() => OpenCalendarTaskAsync(args.Workspace, args.TaskId)); };
@@ -88,7 +99,7 @@ public sealed partial class MainWindow : Window
         AppWindow.Closing += async (_, args) =>
         {
             try { NotesView.EnsureCanLeave(); }
-            catch (InvalidOperationException error) { args.Cancel = true; ErrorBar.Title = "Note operation in progress"; ErrorBar.Message = error.Message; ErrorBar.IsOpen = true; return; }
+            catch (InvalidOperationException error) { args.Cancel = true; ErrorBar.Title = LabelExtension.Get("Note operation in progress"); ErrorBar.Message = LabelExtension.Get(error.Message); ErrorBar.IsOpen = true; return; }
             if (closing || !ready) return;
             if (ChatView.IsBusy)
             {
@@ -136,14 +147,15 @@ public sealed partial class MainWindow : Window
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
         {
             preferences = new();
-            ErrorBar.Title = "Settings unavailable";
-            ErrorBar.Message = "Default settings are in use. Your task and note libraries are stored separately and have been kept.";
+            ErrorBar.Title = LabelExtension.Get("Settings unavailable");
+            ErrorBar.Message = LabelExtension.Get("Default settings are in use. Your task and note libraries are stored separately and have been kept.");
             ErrorBar.IsOpen = true;
         }
+        Root.Language = AppLanguage.Culture.Name;
         ApplyTheme();
         await store.InitializeAsync();
         try { await notes.InitializeAsync(); notesReady = true; }
-        catch (Exception) { sync.NotesEnabled = false; ErrorBar.Title = "Notes unavailable"; ErrorBar.Message = "The notes cache could not be opened. Task storage is separate and remains available."; ErrorBar.IsOpen = true; }
+        catch (Exception) { sync.NotesEnabled = false; ErrorBar.Title = LabelExtension.Get("Notes unavailable"); ErrorBar.Message = LabelExtension.Get("The notes cache could not be opened. Task storage is separate and remains available."); ErrorBar.IsOpen = true; }
         foreach (var item in Navigation.MenuItems.OfType<NavigationViewItem>().Where(i => (i.Tag as string)?.StartsWith("notes:") == true)) item.IsEnabled = notesReady;
         ready = true;
         Navigation.SelectedItem = Navigation.MenuItems[0];
@@ -159,15 +171,15 @@ public sealed partial class MainWindow : Window
         catch (Exception error)
         {
             if (closing) return;
-            ErrorBar.Title = "Could not finish the action"; ErrorBar.Message = Message(error); ErrorBar.IsOpen = true;
+            ErrorBar.Title = LabelExtension.Get("Could not finish the action"); ErrorBar.Message = Message(error); ErrorBar.IsOpen = true;
         }
     }
-    private static string Message(Exception error) => error switch
+    private static string Message(Exception error) => LabelExtension.Get(error switch
     {
-        ApiException { Code: "library_not_initialized" } => "This account has no cloud library yet. In Sign in, explicitly choose to create an empty library, or initialize it on another device.",
+        ApiException { Code: "library_not_initialized" } => LabelExtension.Get("This account has no cloud library yet. In Sign in, explicitly choose to create an empty library, or initialize it on another device."),
         ApiException { Code: "support_unavailable" } => "Takt support is currently unavailable on this server. Your request is saved for retry.",
         ApiException { Code: "submission_reused" } => "This request code is already associated with other content. Change the draft before sending a new request.",
-        ApiException { Code: "invalid_credentials", RetryAfter: > 0 } login => $"Check the email and password. Try signing in again in {login.RetryAfter} seconds.",
+        ApiException { Code: "invalid_credentials", RetryAfter: > 0 } login => string.Format(LabelExtension.Get("Check the email and password. Try signing in again in {0} seconds."), login.RetryAfter),
         ApiException { Code: "invalid_credentials" } => "Check the email and password and try again.",
         ApiException { Code: "email_not_verified" } => "Use Verify email to request a code and confirm your address.",
         ApiException { Code: "invalid_code" } => "The code is incorrect, expired, or already used. Check the code or request another one.",
@@ -176,12 +188,12 @@ public sealed partial class MainWindow : Window
         ApiException { Status: 401 } => "Sign in again to continue syncing. Your saved tasks and queued changes are kept on this device.",
         ApiException { Code: "library_exists" } => "This account already has a cloud library. Sign in using the existing library; local tasks have been kept separately.",
         ApiException { Code: "clock_skew" } => "Check the computer clock. The rejected change is kept for review.",
-        ApiException { RetryAfter: > 0 } e => $"The server asked us to wait {e.RetryAfter} seconds before trying again.",
-        ApiException e => "The server could not complete the request (" + e.Code + ").",
+        ApiException { RetryAfter: > 0 } e => string.Format(LabelExtension.Get("The server asked us to wait {0} seconds before trying again."), e.RetryAfter),
+        ApiException e => string.Format(LabelExtension.Get("The server could not complete the request ({0})."), e.Code),
         HttpRequestException or TaskCanceledException => "The server is unavailable. Saved tasks and pending changes remain on this device.",
         ArgumentException or InvalidOperationException or InvalidDataException => error.Message,
         _ => "The action failed. Your existing library has been kept. Check disk space and permissions, then try again."
-    };
+    });
     private async Task ReloadAsync()
     {
         await reloadGate.WaitAsync();
@@ -195,10 +207,10 @@ public sealed partial class MainWindow : Window
         try { await ReconcileCalendarLinksAsync(); }
         catch (Exception) { if (calendarVisible) DisableCalendar(); }
         if (notesReady) noteState = await notes.ReadAsync(library.Workspace);
-        if (draft is not null && !editing && !library.Tasks.Any(t => t.Id == draft.Id))
+        if (draft is not null && draft.Id != newDraftId && !editing && !library.Tasks.Any(t => t.Id == draft.Id))
         {
             if (!Dirty()) draft = null;
-            else { ErrorBar.Title = "Task deleted on another device"; ErrorBar.Message = "Your draft is still open. Save it to recover it as a new task."; ErrorBar.IsOpen = true; }
+            else { ErrorBar.Title = LabelExtension.Get("Task deleted on another device"); ErrorBar.Message = LabelExtension.Get("Your draft is still open. Save it to recover it as a new task."); ErrorBar.IsOpen = true; }
         }
         bool validSection = showingNotes ? section is "notes:all" or "notes:unfiled" or "notes:trash" : section is "inbox" or "today" or "week" or "month" or "all";
         bool sectionReset = !validSection && !library.Folders.Any(f => f.Id == section);
@@ -210,39 +222,44 @@ public sealed partial class MainWindow : Window
             foreach (var item in Navigation.MenuItems.OfType<NavigationViewItem>())
                 if (item.Tag is string key)
                 {
-                    int count = key.StartsWith("notes:", StringComparison.Ordinal)
-                        ? noteState.InSection(key == "notes:unfiled" ? "inbox" : key, "", NoteDocument.Now).Count()
-                        : showingNotes && Guid.TryParseExact(key, "D", out _) ? noteState.InSection(NoteDocument.FolderKey(key), "", NoteDocument.Now).Count()
-                        : library.InSection(key, "", currentDay).Count(t => !t.Completed);
-                    item.InfoBadge = new InfoBadge { Value = count, Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed };
+                    bool notesSection = key.StartsWith("notes:", StringComparison.Ordinal);
+                    int count = notesSection ? noteState.InSection(key, "", NoteDocument.Now).Count() : library.InSection(key, "", currentDay).Count(t => !t.Completed);
+                    if (item.Content is Grid row && row.Children.Last() is StackPanel counters)
+                    {
+                        var tasks = (InfoBadge)counters.Children[0];
+                        var notes = (InfoBadge)counters.Children[1];
+                        tasks.Value = count;
+                        notes.Value = notesReady ? noteState.InSection(NoteDocument.FolderKey(key), "", NoteDocument.Now).Count() : 0;
+                        notes.Visibility = notes.Value > 0 ? Visibility.Visible : Visibility.Collapsed;
+                    }
+                    else
+                    {
+                        var badge = item.InfoBadge ??= CreateCountBadge(notesSection);
+                        badge.Value = count;
+                        badge.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                    }
                 }
             var filtered = library.InSection(section, Search.Text.Trim(), currentDay).ToList();
             Reconcile(ActiveTasks, filtered.Where(t => !t.Completed).Select(t => new TaskRow(t, library)).ToList(), r => r.Id,
                 (a, b) => a.Title == b.Title && a.Subtitle == b.Subtitle && a.DeadlineLabel == b.DeadlineLabel && a.Focused == b.Focused && a.Completed == b.Completed);
             Reconcile(CompletedTasks, filtered.Where(t => t.Completed).Select(t => new TaskRow(t, library)).ToList(), r => r.Id,
                 (a, b) => a.Title == b.Title && a.Completed == b.Completed);
-            SectionTitle.Text = SectionName(section); TaskCount.Text = $"Tasks: {filtered.Count}";
+            SectionTitle.Text = SectionName(section); TaskCount.Text = LabelExtension.Get("Tasks") + ": " + filtered.Count;
             EmptyList.Visibility = filtered.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            CompletedExpander.Header = $"Completed · {CompletedTasks.Count}";
-            CompletedExpander.Visibility = CompletedTasks.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            CompletedLabel.Text = LabelExtension.Get("Completed") + " · " + CompletedTasks.Count;
+            CompletedToggle.Visibility = CompletedTasks.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            if (CompletedTasks.Count == 0) CompletedToggle.IsChecked = false;
+            UpdateCompletedList();
             TasksList.SelectedItem = ActiveTasks.FirstOrDefault(t => t.Id == draft?.Id);
             CompletedList.SelectedItem = CompletedTasks.FirstOrDefault(t => t.Id == draft?.Id);
-            if (draft is not null && !editing && !Dirty()) FillEditor(library.Tasks.Single(t => t.Id == draft.Id));
+            if (draft is not null && draft.Id != newDraftId && !editing && !Dirty()) FillEditor(library.Tasks.Single(t => t.Id == draft.Id));
             else if (draft is null) FillEditor(null);
-            if (draft is not null && library.Tasks.FirstOrDefault(t => t.Id == draft.Id) is { } current)
-            {
-                EditorFocus.IsChecked = current.Focused(currentDay); EditorComplete.IsChecked = current.Completed;
-                DeadlineSummary.Text = current.Deadline is { } deadline ? "Deadline · " + TaskRow.FormatDeadline(deadline) : "No deadline";
-                Reconcile(ChecklistItems, library.Items(current.Id).Select(i => new ChecklistRow(i.Id, i.Text("title") ?? "", i.Flag("isCompleted"))).ToList(), i => i.Id, (a, b) => a == b);
-            }
-            FolderNotesSwitch.Visibility = notesReady && Guid.TryParseExact(section, "D", out _) ? Visibility.Visible : Visibility.Collapsed;
-            FolderNotesSwitch.IsOn = showingNotes;
-            AccountItem.Content = library.Profile?.Email ?? "Local library";
-            int rejected = library.Queue.Count(q => q.Error is not null);
-            QueueButton.Visibility = rejected > 0 ? Visibility.Visible : Visibility.Collapsed;
-            SyncButton.IsEnabled = library.Profile is not null && !syncing;
-            SyncStatus.Text = library.Profile is null ? "Saved on this device" : rejected > 0 ? $"{rejected} changes need attention" :
-                library.Queue.Count > 0 ? $"Saved on this device · {library.Queue.Count} changes waiting to sync" : "Up to date";
+            else if (library.Tasks.FirstOrDefault(t => t.Id == draft.Id) is { } current) UpdateTaskStatus(current);
+            TaskMode.IsChecked = !showingNotes;
+            NoteMode.IsChecked = showingNotes;
+            NoteMode.IsEnabled = notesReady;
+            Navigation.SelectedItem = Navigation.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(item => item.Tag as string == section);
+            UpdateSyncStatus();
         }
         finally { rendering = false; }
         if (showingNotes && notesReady)
@@ -250,20 +267,16 @@ public sealed partial class MainWindow : Window
             if (sectionReset) await NotesView.OpenSectionAsync("notes:all", library);
             else await NotesView.RefreshAsync(library);
         }
-        PlanTimeButton.IsEnabled = draft is not null && !showingNotes;
-        ChecklistHeading.Text = draft is null ? "Subtasks" : $"Subtasks · {library.Items(draft.Id).Count(i => i.Flag("isCompleted"))}/{library.Items(draft.Id).Count()}";
         if (calendarVisible)
         {
             try { await RefreshCalendarContextAsync(); }
             catch (Exception) { DisableCalendar(); }
         }
         try { await RefreshChatWorkspaceAsync(); }
-        catch (Exception) { ErrorBar.Title = "Chat history unavailable"; ErrorBar.Message = "Tasks and notes remain available. The local chat history could not be opened."; ErrorBar.IsOpen = true; }
-        if (noteState.Error is not null) SyncStatus.Text += " · Notes need attention";
-        else if (noteState.Pending > 0) SyncStatus.Text += $" · Notes: {noteState.Pending} pending";
+        catch (Exception) { ErrorBar.Title = LabelExtension.Get("Chat history unavailable"); ErrorBar.Message = LabelExtension.Get("Tasks and notes remain available. The local chat history could not be opened."); ErrorBar.IsOpen = true; }
         AdjustLayout();
         try { reminders.Update(library, preferences); }
-        catch (Exception) { ErrorBar.Title = "Reminders unavailable"; ErrorBar.Message = "Tasks are saved. Windows could not update reminders; review notification settings."; ErrorBar.IsOpen = true; }
+        catch (Exception) { ErrorBar.Title = LabelExtension.Get("Reminders unavailable"); ErrorBar.Message = LabelExtension.Get("Tasks are saved. Windows could not update reminders; review notification settings."); ErrorBar.IsOpen = true; }
         await RefreshCalendarRemindersAsync();
         await RefreshScheduledBlocksAsync();
     }
@@ -271,8 +284,8 @@ public sealed partial class MainWindow : Window
     {
         calendarVisible = false; calendarContext = null; CalendarToggle.IsChecked = false;
         UpdateSidePanelVisibility();
-        ErrorBar.Title = "Calendar unavailable";
-        ErrorBar.Message = "The local calendar could not be opened. Tasks and notes remain available; calendar events have been kept.";
+        ErrorBar.Title = LabelExtension.Get("Calendar unavailable");
+        ErrorBar.Message = LabelExtension.Get("The local calendar could not be opened. Tasks and notes remain available; calendar events have been kept.");
         ErrorBar.IsOpen = true;
     }
     private static void Reconcile<T>(ObservableCollection<T> target, IReadOnlyList<T> source, Func<T, string> key, Func<T, T, bool> equal)
@@ -288,9 +301,15 @@ public sealed partial class MainWindow : Window
         }
     }
     private string SectionName(string key) => key switch
-    { "inbox" => "Inbox", "today" => "Today", "week" => "This Week", "month" => "Month", "all" => "All Tasks", _ => library.Folders.FirstOrDefault(f => f.Id == key)?.Text("name") ?? "Inbox" };
+    { "inbox" => LabelExtension.Get("Inbox"), "today" => LabelExtension.Get("Today"), "week" => LabelExtension.Get("This Week"), "month" => LabelExtension.Get("Month"), "all" => LabelExtension.Get("All Tasks"), _ => library.Folders.FirstOrDefault(f => f.Id == key)?.Text("name") ?? LabelExtension.Get("Inbox") };
     private List<FolderChoice> Locations() => new[] { "inbox", "week", "month" }.Select(k => new FolderChoice(k, SectionName(k)))
-        .Concat(library.Folders.Select(f => new FolderChoice(f.Id, f.Text("name") ?? "Folder"))).ToList();
+        .Concat(library.Folders.Select(f => new FolderChoice(f.Id, f.Text("name") ?? LabelExtension.Get("Folder")))).ToList();
+    private InfoBadge CreateCountBadge(bool notes)
+    {
+        var badge = new InfoBadge { Style = (Style)Navigation.Resources[notes ? "NoteBadgeStyle" : "TaskBadgeStyle"] };
+        ToolTipService.SetToolTip(badge, LabelExtension.Get(notes ? LabelExtension.Get("Note") : LabelExtension.Get("Tasks")));
+        return badge;
+    }
     private void RefreshFolders()
     {
         string signature = string.Join("|", library.Folders.Select(f => f.Id + ":" + f.Text("name")));
@@ -299,14 +318,23 @@ public sealed partial class MainWindow : Window
         while (Navigation.MenuItems.Count > 9) Navigation.MenuItems.RemoveAt(9);
         foreach (var folder in library.Folders)
         {
-            var item = new NavigationViewItem { Content = folder.Text("name"), Tag = folder.Id, Icon = new SymbolIcon(Symbol.Folder), AllowDrop = true };
+            var row = new Grid { ColumnSpacing = 6 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.Children.Add(new TextBlock { Text = folder.Text("name"), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+            var counters = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            counters.Children.Add(CreateCountBadge(false));
+            counters.Children.Add(CreateCountBadge(true));
+            Grid.SetColumn(counters, 1);
+            row.Children.Add(counters);
+            var item = new NavigationViewItem { Content = row, HorizontalContentAlignment = HorizontalAlignment.Stretch, Tag = folder.Id, Icon = new SymbolIcon(Symbol.Folder), AllowDrop = true };
             item.DragOver += Folder_DragOver; item.Drop += Folder_Drop;
             var menu = new MenuFlyout();
             void Command(string title, Func<Task> action)
-            { var command = new MenuFlyoutItem { Text = title }; command.Click += async (_, _) => await Guard(action); menu.Items.Add(command); }
+            { var command = new MenuFlyoutItem { Text = LabelExtension.Get(title) }; command.Click += async (_, _) => await Guard(action); menu.Items.Add(command); }
             Command("Open notes", () => ChangeSectionAsync(folder.Id, true));
             Command("Open tasks", () => ChangeSectionAsync(folder.Id, false));
-            Command("Rename", () => RenameFolderAsync(folder));
+            Command(LabelExtension.Get("Rename"), () => RenameFolderAsync(folder));
             Command("Move up", () => ReorderFolderAsync(folder.Id, -1));
             Command("Move down", () => ReorderFolderAsync(folder.Id, 1));
             Command("Delete folder", () => DeleteFolderAsync(folder));
@@ -317,17 +345,37 @@ public sealed partial class MainWindow : Window
         Description.Text != (draft.Text("description") ?? "") || Location.SelectedValue as string != draftLocation);
     private void FillEditor(Entity? task)
     {
+        if (task?.Id != newDraftId) newDraftId = null;
         draft = task; draftNeedsRecovery = false; draftWorkspace = task is null ? null : library.Workspace; draftLocation = task is null ? null : library.Location(task);
         EditorScroll.Visibility = task is null ? Visibility.Collapsed : Visibility.Visible;
         EmptyEditor.Visibility = task is null ? Visibility.Visible : Visibility.Collapsed;
-        AddItemButton.IsEnabled = DeadlineButton.IsEnabled = DeleteButton.IsEnabled = PlanTimeButton.IsEnabled = CopyTaskButton.IsEnabled = task is not null;
+        UpdateTaskActions();
         if (task is null) { ChecklistItems.Clear(); return; }
         TaskTitle.Text = task.Text("title") ?? ""; Description.Text = task.Text("description") ?? "";
         Location.ItemsSource = Locations(); Location.SelectedValue = draftLocation;
-        EditorFocus.IsChecked = task.Focused(currentDay); EditorComplete.IsChecked = task.Completed;
-        CreatedAt.Text = DateTimeOffset.TryParse(task.Text("createdAt"), out var created) ? "Created " + created.ToLocalTime().ToString("g") : "";
-        DeadlineSummary.Text = task.Deadline is { } d ? "Deadline · " + TaskRow.FormatDeadline(d) : "No deadline";
+        CreatedAt.Text = DateTimeOffset.TryParse(task.Text("createdAt"), out var created)
+            ? string.Format(LabelExtension.Get("Created {0:g}"), created.ToLocalTime()) : "";
+        UpdateTaskStatus(task);
+    }
+
+    private void UpdateTaskActions()
+    {
+        bool selected = draft is not null && draft.Id != newDraftId && library.Tasks.Any(t => t.Id == draft.Id);
+        TaskActions.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
+        DeadlineButton.IsEnabled = DeleteButton.IsEnabled = selected;
+        RefreshChatSelection();
+    }
+
+    private void UpdateTaskStatus(Entity task)
+    {
+        EditorFocus.IsChecked = task.Focused(currentDay);
+        EditorStar.Glyph = EditorFocus.IsChecked == true ? "\uE735" : "\uE734";
+        UpdateCompletionButton(task.Completed);
+        var deadline = task.Deadline;
+        DeadlineSummary.Visibility = deadline is null ? Visibility.Collapsed : Visibility.Visible;
+        DeadlineSummary.Text = deadline is null ? "" : $"{LabelExtension.Get("Task deadline")} · {TaskRow.FormatDeadline(deadline)}";
         Reconcile(ChecklistItems, library.Items(task.Id).Select(i => new ChecklistRow(i.Id, i.Text("title") ?? "", i.Flag("isCompleted"))).ToList(), i => i.Id, (a, b) => a == b);
+        ChecklistHeading.Text = $"{LabelExtension.Get("Subtasks")} · {ChecklistItems.Count(item => item.Completed)}/{ChecklistItems.Count}";
     }
     private async Task ApplyAsync(IEnumerable<Edit> edits)
     {
@@ -358,7 +406,16 @@ public sealed partial class MainWindow : Window
                 string selectedLocation = location;
                 TaskRules.Text(title, 16384, true); TaskRules.Text(description, 1048576);
                 Entity baseline;
-                if (!library.Tasks.Any(t => t.Id == original.Id))
+                if (original.Id == newDraftId)
+                {
+                    var create = TaskRules.CreateTask(title, location) with { Id = original.Id };
+                    create.Fields!["description"] = Wire.Value(description);
+                    create.Fields["focusDay"] = original.Fields["focusDay"];
+                    await store.EditAsync(workspace, [create], library.Profile is null ? 0 : sync.ClockOffset);
+                    baseline = new(create.Id, "task", create.Fields, []);
+                    newDraftId = null;
+                }
+                else if (!library.Tasks.Any(t => t.Id == original.Id))
                 {
                     if (!await ConfirmAsync("Recover deleted task?", "The original was deleted on another device. Save this draft as a new task?", "Save as new task"))
                         throw new InvalidOperationException("The draft is still open. Copy it or save it as a new task before leaving.");
@@ -402,6 +459,7 @@ public sealed partial class MainWindow : Window
                 }
                 // Advance only the submitted field baseline. A concurrent remote update is not user input.
                 draft = baseline; draftNeedsRecovery = false; draftLocation = location; draftWorkspace = workspace;
+                UpdateTaskActions();
                 await ReloadAsync();
                 if (!library.Tasks.Any(t => t.Id == baseline.Id)) draftNeedsRecovery = true;
             }
@@ -421,25 +479,22 @@ public sealed partial class MainWindow : Window
     private async Task SynchronizeAsync()
     {
         if (!ready || syncing || backupBusy || library.Profile is not { } profile || lifetime.IsCancellationRequested) return;
-        syncing = true; SyncButton.IsEnabled = false; SyncStatus.Text = "Syncing…";
+        syncing = true; UpdateSyncStatus();
         try
         {
             await sync.SynchronizeAsync(lifetime.Token);
+            lastSyncFailure = null;
             await ReloadAsync();
             if (profile == library.Profile) StartChangeFeed(profile);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or ApiException)
         {
-            await ReloadAsync(); SyncStatus.Text = e is ApiException { Status: 401 } ? "Sign in to resume syncing" :
-                e is ApiException { RetryAfter: > 0 } a ? $"Sync paused · retry in {a.RetryAfter}s" : "Saved on this device · sync unavailable";
-            if (e is ApiException { Status: 401 } && profile == library.Profile) { StopChangeFeed(); ErrorBar.Title = "Sign in required"; ErrorBar.Message = Message(e); ErrorBar.IsOpen = true; }
+            lastSyncFailure = (library.Workspace, Message(e));
+            if (e is ApiException { Status: 401 } && profile == library.Profile) StopChangeFeed();
+            await ReloadAsync();
         }
-        catch (Exception)
-        {
-            SyncStatus.Text = "Sync needs attention · local edits have been kept";
-            throw;
-        }
-        finally { syncing = false; SyncButton.IsEnabled = library.Profile is not null; }
+        catch (Exception e) { lastSyncFailure = (library.Workspace, Message(e)); }
+        finally { syncing = false; UpdateSyncStatus(); }
     }
     private async Task RolloverAsync()
     {
@@ -459,7 +514,7 @@ public sealed partial class MainWindow : Window
         bool mode = noteMode ?? (next.StartsWith("notes:", StringComparison.Ordinal) || Guid.TryParseExact(next, "D", out _) && showingNotes);
         if (mode && !notesReady) throw new InvalidOperationException("The notes cache is unavailable.");
         showingNotes = mode; section = next; draft = null;
-        rendering = true; Search.Text = ""; CompletedExpander.IsExpanded = false; rendering = false;
+        rendering = true; Search.Text = ""; CompletedToggle.IsChecked = false; rendering = false;
         WorkspaceGrid.Visibility = mode ? Visibility.Collapsed : Visibility.Visible; NotesView.Visibility = mode ? Visibility.Visible : Visibility.Collapsed;
         if (mode) await NotesView.OpenSectionAsync(next == "notes:unfiled" ? "inbox" : Guid.TryParseExact(next, "D", out _) ? NoteDocument.FolderKey(next) : next, library);
         await ReloadAsync();
@@ -471,8 +526,17 @@ public sealed partial class MainWindow : Window
         rendering = true; Navigation.SelectedItem = Navigation.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => i.Tag as string == section); rendering = false;
         navigating = false;
     }
-    private async void FolderNotes_Toggled(object sender, RoutedEventArgs e)
-    { if (ready && !rendering && Guid.TryParseExact(section, "D", out _)) await Guard(() => ChangeSectionAsync(section, FolderNotesSwitch.IsOn)); }
+    private async void WorkspaceMode_Click(object sender, RoutedEventArgs e)
+    {
+        bool notes = sender == NoteMode;
+        if (ready && !rendering && showingNotes != notes)
+        {
+            string target = Guid.TryParseExact(section, "D", out _) ? section : notes ? "notes:all" : "all";
+            await Guard(() => ChangeSectionAsync(target, notes));
+        }
+        TaskMode.IsChecked = !showingNotes;
+        NoteMode.IsChecked = showingNotes;
+    }
     private async void Task_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (rendering || navigating || e.AddedItems.FirstOrDefault() is not TaskRow row) return;
@@ -484,12 +548,53 @@ public sealed partial class MainWindow : Window
     {
         if (showingNotes) { if (section == "notes:trash") await ChangeSectionAsync("notes:all", true); await NotesView.CreateNoteAsync(); return; }
         await SaveEditorAsync();
-        var edit = TaskRules.CreateTask("New task", section);
-        rendering = true; Search.Text = ""; rendering = false;
-        await ApplyAsync([edit]); await SelectTaskAsync(edit.Id); TaskTitle.Focus(FocusState.Programmatic); TaskTitle.SelectAll();
+        var pending = new Entity(Wire.Id(), "task", new()
+        {
+            ["placement"] = TaskRules.Placement(section),
+            ["focusDay"] = section == "today" ? Wire.Value("9999-12-31") : Wire.Null
+        }, []);
+        rendering = true;
+        try
+        {
+            Search.Text = "";
+            TasksList.SelectedItem = CompletedList.SelectedItem = null;
+            newDraftId = pending.Id;
+            FillEditor(pending);
+            ScheduledBlocks.Children.Clear();
+            ScheduledBlocks.Visibility = Visibility.Collapsed;
+        }
+        finally { rendering = false; }
+        AdjustLayout();
+        TaskTitle.Focus(FocusState.Programmatic);
     }
+    private void CompletedToggle_Click(object sender, RoutedEventArgs e) => UpdateCompletedList();
+    private void UpdateCompletedList()
+    {
+        bool expanded = CompletedToggle.IsChecked == true;
+        ActiveArea.Height = expanded && ActiveTasks.Count == 0 ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+        CompletedArea.Height = expanded ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        CompletedChevron.Glyph = expanded ? "\uE70D" : "\uE70E";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(CompletedToggle, CompletedLabel.Text);
+        CompletedPanel.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private async void NewTask_Click(object sender, RoutedEventArgs e) { if (ready) await Guard(CreateTaskAsync); }
-    private async void SaveTask_Click(object sender, RoutedEventArgs e) => await Guard(SaveEditorAsync);
+    private void CalendarShortcut_Click(object sender, RoutedEventArgs e)
+    {
+        CalendarToggle.IsChecked = !calendarVisible;
+        CalendarToggle_Click(sender, e);
+    }
+    private void ChatShortcut_Click(object sender, RoutedEventArgs e)
+    {
+        ChatToggle.IsChecked = !chatVisible;
+        ChatToggle_Click(sender, e);
+    }
+    private void ChatCloseRequested(object? sender, EventArgs e) { chatVisible = false; UpdateSidePanelVisibility(); }
+    private void CalendarCloseRequested(object? sender, EventArgs e)
+    {
+        calendarVisible = false;
+        UpdateSidePanelVisibility();
+    }
     private async Task ChangeCompletion(string id, bool completed)
     {
         await SaveEditorAsync(); var task = library.Tasks.Single(t => t.Id == id);
@@ -497,8 +602,18 @@ public sealed partial class MainWindow : Window
     }
     private async void Complete_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
     { var button = (ToggleButton)sender; await ChangeCompletion((string)button.Tag, button.IsChecked == true); });
+    private void UpdateCompletionButton(bool completed)
+    {
+        CompletionCaption.Text = LabelExtension.Get(completed ? LabelExtension.Get("Done") : LabelExtension.Get("Mark done"));
+        var action = LabelExtension.Get(completed ? LabelExtension.Get("Reopen task") : LabelExtension.Get("Complete task"));
+        ToolTipService.SetToolTip(EditorComplete, action);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(EditorComplete, action);
+    }
     private async void EditorComplete_Click(object sender, RoutedEventArgs e)
-    { if (draft is { } task) await Guard(() => ChangeCompletion(task.Id, EditorComplete.IsChecked == true)); }
+    {
+        if (library.Tasks.FirstOrDefault(task => task.Id == draft?.Id) is { } selected)
+            await Guard(() => ChangeCompletion(selected.Id, !selected.Completed));
+    }
     private async Task ChangeFocus(string id, bool focused)
     {
         await SaveEditorAsync(); var task = library.Tasks.Single(t => t.Id == id);
@@ -509,29 +624,29 @@ public sealed partial class MainWindow : Window
     private async void EditorFocus_Click(object sender, RoutedEventArgs e)
     { if (draft is { } task) await Guard(() => ChangeFocus(task.Id, EditorFocus.IsChecked == true)); }
     private async void DeleteTask_Click(object sender, RoutedEventArgs e) => await Guard(DeleteTaskAsync);
-    private Task DeleteTaskAsync() => DeleteTaskCoreAsync(true);
-    private async Task DeleteTaskCoreAsync(bool confirm)
+    private async Task DeleteTaskAsync()
     {
+        if (draft is not { } task || draftWorkspace is not { } workspace) return;
         await taskSaveGate.WaitAsync();
-        try { await DeleteTaskUnlockedAsync(confirm); }
+        try
+        {
+            if (draft?.Id != task.Id || library.Workspace != workspace) return;
+            taskAutosave.Stop();
+            await store.EditAsync(workspace, TaskRules.DeleteTask(library, task), sync.ClockOffset);
+            if (draft?.Id == task.Id && draftWorkspace == workspace) draft = null;
+            await ReloadAsync();
+            _ = Guard(SynchronizeAsync);
+        }
         finally { taskSaveGate.Release(); QueueTaskAutosave(); }
-    }
-    private async Task DeleteTaskUnlockedAsync(bool confirm)
-    {
-        taskAutosave.Stop();
-        if (draft is not { } task) return;
-        if (confirm && !await ConfirmAsync("Delete task?", "The task and its subtasks will be deleted on all synced devices.", "Delete")) return;
-        await store.EditAsync(library.Workspace, TaskRules.DeleteTask(library, task), sync.ClockOffset);
-        draft = null; await ReloadAsync(); _ = Guard(SynchronizeAsync);
     }
     private async Task<string?> PromptAsync(string title, string value, bool multiline = false)
     {
-        var input = new TextBox { Text = value, PlaceholderText = title, TextWrapping = TextWrapping.Wrap, AcceptsReturn = multiline, MinHeight = multiline ? 96 : 0 };
-        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = title, Content = input, PrimaryButtonText = "Save", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary };
+        var input = new TextBox { Text = value, PlaceholderText = LabelExtension.Get(title), TextWrapping = TextWrapping.Wrap, AcceptsReturn = multiline, MinHeight = multiline ? 96 : 0 };
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = LabelExtension.Get(title), Content = input, PrimaryButtonText = LabelExtension.Get("Save"), CloseButtonText = LabelExtension.Get("Cancel"), DefaultButton = ContentDialogButton.Primary };
         return await dialog.ShowAsync() == ContentDialogResult.Primary ? input.Text : null;
     }
     private async Task<bool> ConfirmAsync(string title, string message, string button) => await new ContentDialog
-    { XamlRoot = Root.XamlRoot, Title = title, Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap }, PrimaryButtonText = button, CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close }.ShowAsync() == ContentDialogResult.Primary;
+    { XamlRoot = Root.XamlRoot, Title = LabelExtension.Get(title), Content = new TextBlock { Text = LabelExtension.Get(message), TextWrapping = TextWrapping.Wrap }, PrimaryButtonText = LabelExtension.Get(button), CloseButtonText = LabelExtension.Get("Cancel"), DefaultButton = ContentDialogButton.Close }.ShowAsync() == ContentDialogResult.Primary;
     private async Task NewFolderAsync()
     {
         var name = await PromptAsync("New folder", ""); if (name is null) return;
@@ -559,7 +674,6 @@ public sealed partial class MainWindow : Window
         if (section == folder.Id) { if (showingNotes) await ChangeSectionAsync("notes:all", true); else section = "inbox"; }
         await ApplyAsync(TaskRules.DeleteFolder(library, folder));
     }
-    private void AddItem_Click(object sender, RoutedEventArgs e) => NewItemTitle.Focus(FocusState.Programmatic);
     private async Task CreateItemAsync()
     {
         if (showingNotes || draft is not { } clickedTask || string.IsNullOrWhiteSpace(NewItemTitle.Text)) return;
@@ -671,7 +785,7 @@ public sealed partial class MainWindow : Window
     private async void TaskList_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key == VirtualKey.Delete && (sender as ListView)?.SelectedItem is TaskRow row && draft?.Id == row.Id)
-        { e.Handled = true; await Guard(() => DeleteTaskCoreAsync(false)); }
+        { e.Handled = true; await Guard(DeleteTaskAsync); }
     }
     private void Title_KeyDown(object sender, KeyRoutedEventArgs e)
     { if (e.Key == VirtualKey.Enter) { e.Handled = true; Description.Focus(FocusState.Programmatic); } }
@@ -690,8 +804,8 @@ public sealed partial class MainWindow : Window
         e.Handled = true;
     }
     private async void Sync_Click(object sender, RoutedEventArgs e) => await Guard(SynchronizeAsync);
-    private async void Account_Tapped(object sender, TappedRoutedEventArgs e) => await Guard(ShowAccountAsync);
-    private async Task ShowAccountAsync()
+
+    private async Task ShowAccountAsync(EmailAccountAction? firstAction = null, bool signOut = false)
     {
         if (!ready || accountDialogOpen) return;
         accountDialogOpen = true;
@@ -707,6 +821,19 @@ public sealed partial class MainWindow : Window
                 var current = await store.ConnectionAsync();
                 string origin = current?.Profile.Origin ?? CloudSync.DefaultOrigin;
                 string email = current?.Profile.Email ?? "";
+                if (signOut)
+                {
+                    await SaveEditorAsync();
+                    try { await sync.LogoutAsync(lifetime.Token); }
+                    finally
+                    {
+                        if ((await store.ReadAsync()).Workspace != draftWorkspace) FillEditor(null);
+                        await ReloadAsync();
+                    }
+                    return;
+                }
+                if (firstAction is { } initial)
+                    (origin, email) = await ShowEmailAccountActionAsync(initial, origin, email);
                 while (!lifetime.IsCancellationRequested)
                 {
                     var entry = await ShowAccountCoreAsync(origin, email);
@@ -723,20 +850,19 @@ public sealed partial class MainWindow : Window
     {
         NotesView.EnsureCanLeave(); await SaveEditorAsync();
         var current = await store.ConnectionAsync();
-        var origin = new TextBox { Header = "Server", Text = address, MaxLength = 2048 };
-        var email = new TextBox { Header = "Email", Text = emailAddress, MaxLength = 254,
+        var email = new TextBox { Header = LabelExtension.Get("Email"), Text = emailAddress, MaxLength = 254,
             InputScope = new InputScope { Names = { new InputScopeName(InputScopeNameValue.EmailSmtpAddress) } } };
-        var password = new PasswordBox { Header = "Password" };
-        var initialize = new CheckBox { Content = "Create a cloud library if this account has none" };
-        var upload = new CheckBox { Content = "Include my local tasks in the new cloud library", IsEnabled = library.Profile is null && library.Tasks.Any() };
+        var password = new PasswordBox { Header = LabelExtension.Get("Password") };
+        var initialize = new CheckBox { Visibility = Visibility.Collapsed, Content = LabelExtension.Get("Create a cloud library if this account has none") };
+        var upload = new CheckBox { Visibility = Visibility.Collapsed, Content = LabelExtension.Get("Include my local tasks in the new cloud library"), IsEnabled = library.Profile is null && library.Tasks.Any() };
         var localTasks = library.Profile is null ? library.Live.Where(t => t.Type is "task" or "folder" or "checklistItem").ToList() : [];
-        var detail = new TextBlock { Text = "Sign in with your Takt account. You can choose whether to copy your local tasks when creating a cloud library.", TextWrapping = TextWrapping.Wrap };
+        var detail = new TextBlock { Visibility = accountNotice is null ? Visibility.Collapsed : Visibility.Visible, TextWrapping = TextWrapping.Wrap };
         if (accountNotice is { } notice) { detail.Text = notice; accountNotice = null; }
-        var problem = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCriticalBrush"] };
+        var problem = new TextBlock { TextWrapping = TextWrapping.Wrap };
         var actions = new StackPanel { Spacing = 4 };
-        var content = new StackPanel { Spacing = 12, Children = { detail, origin, email, password, initialize, upload, actions, problem } };
-        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Takt account", Content = new ScrollViewer { Content = content, MaxHeight = 560 }, PrimaryButtonText = "Sign in", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary,
-            SecondaryButtonText = current is null ? "" : "Sign out" };
+        var content = new StackPanel { Spacing = 12, Children = { detail, email, password, initialize, upload, actions, problem } };
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = LabelExtension.Get("Takt account"), Content = new ScrollViewer { Content = content, MaxHeight = 560 }, PrimaryButtonText = LabelExtension.Get("Sign in"), CloseButtonText = LabelExtension.Get("Cancel"), DefaultButton = ContentDialogButton.Primary,
+            SecondaryButtonText = current is null ? "" : LabelExtension.Get("Sign out") };
         EmailAccountAction? next = null;
         bool busy = false;
         void AddAction(string label, EmailAccountAction action)
@@ -750,20 +876,20 @@ public sealed partial class MainWindow : Window
             };
             actions.Children.Add(link);
         }
-        AddAction("Create account…", EmailAccountAction.Register);
-        AddAction("Verify email…", EmailAccountAction.Verify);
-        AddAction("Forgot password?", EmailAccountAction.ResetPassword);
+        AddAction(LabelExtension.Get("Create account…"), EmailAccountAction.Register);
+        AddAction(LabelExtension.Get("Verify email…"), EmailAccountAction.Verify);
+        AddAction(LabelExtension.Get("Forgot password?"), EmailAccountAction.ResetPassword);
         dialog.PrimaryButtonClick += async (_, args) =>
         {
             var deferral = args.GetDeferral(); args.Cancel = true; busy = true; dialog.IsPrimaryButtonEnabled = false; dialog.IsSecondaryButtonEnabled = false;
             try
             {
                 if (upload.IsChecked == true && initialize.IsChecked != true) throw new ArgumentException("Choose to create a cloud library before including local tasks.");
-                await sync.LoginAsync(origin.Text, email.Text, password.Password, initialize.IsChecked == true,
+                await sync.LoginAsync(address, email.Text, password.Password, initialize.IsChecked == true,
                     upload.IsChecked == true ? localTasks : null, lifetime.Token);
                 password.Password = ""; draft = null; args.Cancel = false;
             }
-            catch (Exception error) { password.Password = ""; problem.Text = Message(error); }
+            catch (Exception error) { password.Password = ""; problem.Text = Message(error); if (error is ApiException { Code: "library_not_initialized" }) { initialize.Visibility = Visibility.Visible; upload.Visibility = upload.IsEnabled ? Visibility.Visible : Visibility.Collapsed; } }
             finally { busy = false; dialog.IsPrimaryButtonEnabled = true; dialog.IsSecondaryButtonEnabled = true; deferral.Complete(); }
         };
         dialog.SecondaryButtonClick += async (_, args) =>
@@ -780,7 +906,7 @@ public sealed partial class MainWindow : Window
         };
         try { await dialog.ShowAsync(); }
         finally { password.Password = ""; }
-        return (next, origin.Text, email.Text.Trim());
+        return (next, address, email.Text.Trim());
     }
     private async void Queue_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
     {
@@ -788,78 +914,6 @@ public sealed partial class MainWindow : Window
         string text = string.Join("\n", rejected.Select(q => $"{q.Mutation.EntityType} · {q.Mutation.EntityId} · {q.Error}"));
         if (await ConfirmAsync("Changes that could not sync", text + "\n\nDiscard only these rejected edits? Confirmed server data and other pending edits will be kept.", "Discard rejected edits"))
         { await store.DiscardRejectedAsync(library.Workspace); await ReloadAsync(); }
-    });
-    private async void Settings_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
-    {
-        await SaveEditorAsync();
-        var theme = new ComboBox { Header = "Appearance", ItemsSource = new[] { "Default", "Light", "Dark" }, SelectedItem = preferences.Theme };
-        var deadlines = new ToggleSwitch { Header = "Deadline reminders", IsOn = preferences.DeadlineReminders };
-        var hour = new NumberBox { Header = "Date-only deadline hour", Minimum = 0, Maximum = 23, SmallChange = 1, Value = preferences.DateOnlyHour };
-        var review = new ToggleSwitch { Header = "Time to review your tasks", IsOn = preferences.ReviewReminder };
-        var reviewTime = new TimePicker { Header = "Review reminder time", SelectedTime = new TimeSpan(preferences.ReviewHour, preferences.ReviewMinute, 0) };
-        var weekdays = new CheckBox { Content = "Review on weekdays only", IsChecked = preferences.WeekdaysOnly };
-        var testNotification = new Button { Content = "Test notification" };
-        var notificationStatus = new InfoBar { IsClosable = true };
-        testNotification.Click += (_, _) =>
-        {
-            try
-            {
-                reminders.ScheduleTest();
-                notificationStatus.Severity = InfoBarSeverity.Informational;
-                notificationStatus.Message = "Test scheduled for five seconds from now.";
-            }
-            catch (Exception error)
-            {
-                notificationStatus.Severity = InfoBarSeverity.Error;
-                notificationStatus.Message = error is InvalidOperationException ? error.Message
-                    : "Windows could not schedule the test notification. Check your notification settings.";
-            }
-            notificationStatus.IsOpen = true;
-        };
-        bool assistantRequested = false, supportRequested = false, calendarRequested = false, backupRequested = false;
-        var libraryBackup = new Button { Content = "Library backup…" };
-        var calendarSettings = new Button { Content = "Calendar settings…" };
-        var support = new Button { Content = "Contact support…" };
-        var assistant = new Button { Content = "AI connections and models…", IsEnabled = !ChatView.IsBusy };
-        var export = new Button { Content = "Export task backup" }; var import = new Button { Content = "Import tasks into local library", IsEnabled = library.Profile is null };
-        var stack = new StackPanel { Spacing = 12, Children = { theme, deadlines, hour, review, reviewTime, weekdays, testNotification, notificationStatus, calendarSettings, assistant, libraryBackup, export, import, support } };
-        export.Click += async (_, _) => await Guard(ExportAsync); import.Click += async (_, _) => await Guard(ImportAsync);
-        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Settings", Content = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, PrimaryButtonText = "Save", CloseButtonText = "Cancel" };
-        assistant.Click += (_, _) => { assistantRequested = true; dialog.Hide(); };
-        support.Click += (_, _) => { supportRequested = true; dialog.Hide(); };
-        calendarSettings.Click += (_, _) => { calendarRequested = true; dialog.Hide(); };
-        libraryBackup.Click += (_, _) => { backupRequested = true; dialog.Hide(); };
-        var result = await dialog.ShowAsync();
-        if (supportRequested) { await ShowSupportAsync(); return; }
-        if (backupRequested) { await ShowLibraryBackupAsync(); return; }
-        if (calendarRequested)
-        {
-            calendarVisible = true;
-            chatVisible = false;
-            UpdateSidePanelVisibility();
-            await RefreshCalendarContextAsync();
-            await CalendarView.ShowSettingsAsync();
-            return;
-        }
-        if (assistantRequested)
-        {
-            chatVisible = true; calendarVisible = false; UpdateSidePanelVisibility();
-            try { await RefreshChatWorkspaceAsync(); }
-            catch (Exception) { ErrorBar.Title = "Chat history unavailable"; ErrorBar.Message = "You can still manage AI connections. The local conversation history could not be opened."; ErrorBar.IsOpen = true; }
-            await ChatView.ShowSettingsAsync(); return;
-        }
-        if (result == ContentDialogResult.Primary)
-        {
-            if (!double.IsFinite(hour.Value) || hour.Value < 0 || hour.Value > 23 || hour.Value % 1 != 0 || reviewTime.SelectedTime is null)
-                throw new ArgumentException("Choose a date-only deadline hour and a review time.");
-            var chosen = reviewTime.SelectedTime.Value;
-            preferences = preferences with
-            {
-                Theme = (string)theme.SelectedItem, DeadlineReminders = deadlines.IsOn, DateOnlyHour = (int)hour.Value,
-                ReviewReminder = review.IsOn, ReviewHour = chosen.Hours, WeekdaysOnly = weekdays.IsChecked == true, ReviewMinute = chosen.Minutes
-            };
-            preferences.Save(); ApplyTheme(); await ReloadAsync();
-        }
     });
     private async Task ExportAsync()
     {
@@ -880,7 +934,7 @@ public sealed partial class MainWindow : Window
         notification = null;
         await ReloadAsync();
         if (pending.Scope != WindowsReminders.Scope(library.Workspace))
-        { ErrorBar.Title = "Another library"; ErrorBar.Message = "Sign in to the library that owns this reminder."; ErrorBar.IsOpen = true; return; }
+        { ErrorBar.Title = LabelExtension.Get("Another library"); ErrorBar.Message = LabelExtension.Get("Sign in to the library that owns this reminder."); ErrorBar.IsOpen = true; return; }
         if (pending.Task.StartsWith("review-", StringComparison.Ordinal)) await ChangeSectionAsync("today", false);
         else if (library.Tasks.Any(t => t.Id == pending.Task)) { await ChangeSectionAsync("all", false); await SelectTaskAsync(pending.Task); }
         Activate();
@@ -891,13 +945,14 @@ public sealed partial class MainWindow : Window
         if (WorkspaceGrid is null || DocumentViews is null || DocumentsAndPanel is null) return;
         bool panel = calendarVisible || chatVisible;
         bool panelOnly = panel && DocumentsAndPanel.ActualWidth < 700;
-        Navigation.PaneDisplayMode = Root.ActualWidth < 900 ? NavigationViewPaneDisplayMode.LeftMinimal : NavigationViewPaneDisplayMode.Auto;
+        var paneMode = Root.ActualWidth >= 660 ? NavigationViewPaneDisplayMode.Left : NavigationViewPaneDisplayMode.LeftCompact;
+        if (Navigation.PaneDisplayMode != paneMode) { Navigation.PaneDisplayMode = paneMode; Navigation.IsPaneOpen = paneMode == NavigationViewPaneDisplayMode.Left; }
         DocumentViews.Visibility = panelOnly ? Visibility.Collapsed : Visibility.Visible;
         DocumentsColumn.Width = panelOnly ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
         PanelResize.Visibility = panel && !panelOnly ? Visibility.Visible : Visibility.Collapsed;
         PanelSplitterColumn.Width = new GridLength(panel && !panelOnly ? 16 : 0);
         RightPanelColumn.Width = panelOnly ? new GridLength(1, GridUnitType.Star) : new GridLength(panel ? panelWidth : 0);
-        bool narrow = Root.ActualWidth < 1000 || WorkspaceGrid.ActualWidth < 720;
+        bool narrow = WorkspaceGrid.ActualWidth < 600;
         ListPane.Visibility = narrow && draft is not null ? Visibility.Collapsed : Visibility.Visible;
         DetailPane.Visibility = narrow && draft is null ? Visibility.Collapsed : Visibility.Visible;
         ResizeHandle.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
@@ -912,7 +967,7 @@ public sealed partial class MainWindow : Window
         else
         {
             Grid.SetColumn(DetailPane, 2); Grid.SetColumnSpan(DetailPane, 1); Grid.SetColumnSpan(ListPane, 1);
-            ListColumn.Width = new GridLength(resizeWidth > 0 ? resizeWidth : 350); EditorColumn.Width = new GridLength(1, GridUnitType.Star);
+            ListColumn.Width = new GridLength(Math.Clamp(resizeWidth > 0 ? resizeWidth : 350, 260, Math.Max(260, WorkspaceGrid.ActualWidth - 328))); EditorColumn.Width = new GridLength(1, GridUnitType.Star);
         }
     }
     private async void Back_Click(object sender, RoutedEventArgs e) => await Guard(async () => { await SaveEditorAsync(); draft = null; await ReloadAsync(); });

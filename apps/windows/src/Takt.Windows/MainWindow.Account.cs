@@ -1,3 +1,4 @@
+using Takt.Windows.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -17,29 +18,28 @@ public sealed partial class MainWindow
         {
             bool reset = action == EmailAccountAction.ResetPassword;
             bool register = action == EmailAccountAction.Register;
-            var origin = new TextBox { Header = "Server", Text = address, MaxLength = 2048 };
-            var email = new TextBox { Header = "Email", Text = emailAddress, MaxLength = 254,
+            var email = new TextBox { Header = LabelExtension.Get("Email"), Text = emailAddress, MaxLength = 254,
                 InputScope = new InputScope { Names = { new InputScopeName(InputScopeNameValue.EmailSmtpAddress) } } };
-            var firstPassword = new PasswordBox { Header = "Password", MaxLength = 256 };
+            var firstPassword = new PasswordBox { Header = LabelExtension.Get("Password"), MaxLength = 256 };
             var error = new InfoBar { Severity = InfoBarSeverity.Error, IsClosable = false };
-            var fields = new StackPanel { Spacing = 12, Children = { origin, email } };
+            var fields = new StackPanel { Spacing = 12, Children = { email } };
             if (register) fields.Children.Add(firstPassword);
             fields.Children.Add(error);
 
             string? challenge = null;
-            string title = reset ? "Reset password" : register ? "Create a Takt account" : "Verify email";
+            string title = reset ? LabelExtension.Get("Reset password") : register ? LabelExtension.Get("Create a Takt account") : LabelExtension.Get("Verify email");
             var requestDialog = new ContentDialog
             {
                 XamlRoot = Root.XamlRoot,
                 Title = title,
                 Content = fields,
-                PrimaryButtonText = "Send code",
-                CloseButtonText = "Back to sign in",
+                PrimaryButtonText = LabelExtension.Get("Send code"),
+                CloseButtonText = LabelExtension.Get("Back to sign in"),
                 DefaultButton = ContentDialogButton.Close
             };
             SubmitAccountForm(requestDialog, error, async () =>
             {
-                var selectedOrigin = ApiClient.NormalizeOrigin(origin.Text);
+                var selectedOrigin = ApiClient.NormalizeOrigin(address);
                 var selectedEmail = email.Text.Trim();
                 challenge = await sync.RequestEmailCodeAsync(selectedOrigin, selectedEmail, action,
                     register ? firstPassword.Password : null, lifetime.Token);
@@ -51,29 +51,29 @@ public sealed partial class MainWindow
             try { requestResult = await requestDialog.ShowAsync(); }
             finally { firstPassword.Password = ""; }
             if (requestResult != ContentDialogResult.Primary || challenge is null)
-                return (origin.Text, email.Text.Trim());
+                return (address, email.Text.Trim());
 
             var code = new TextBox
             {
-                Header = "Eight-digit code",
+                Header = LabelExtension.Get("Eight-digit code"),
                 MaxLength = 8,
                 InputScope = new InputScope { Names = { new InputScopeName(InputScopeNameValue.Number) } }
             };
-            var password = new PasswordBox { Header = reset ? "New password" : "Password", MaxLength = 256 };
+            var password = new PasswordBox { Header = reset ? LabelExtension.Get("New password") : LabelExtension.Get("Password"), MaxLength = 256 };
             var detail = new TextBlock
             {
-                Text = $"If this address is eligible, Takt sends a code to {emailAddress}. The code expires after 10 minutes.",
+                Text = string.Format(LabelExtension.Get("If this address is eligible, Takt sends a code to {0}. The code expires after 10 minutes."), emailAddress),
                 TextWrapping = TextWrapping.Wrap
             };
             var confirmError = new InfoBar { Severity = InfoBarSeverity.Error, IsClosable = false };
             var confirm = new ContentDialog
             {
                 XamlRoot = Root.XamlRoot,
-                Title = reset ? "Choose a new password" : "Confirm your email",
+                Title = reset ? LabelExtension.Get("Choose a new password") : LabelExtension.Get("Confirm your email"),
                 Content = new StackPanel { Spacing = 12, Children = { detail, code, password, confirmError } },
-                PrimaryButtonText = reset ? "Reset password" : "Verify email",
-                SecondaryButtonText = "Request another code",
-                CloseButtonText = "Back to sign in",
+                PrimaryButtonText = reset ? LabelExtension.Get("Reset password") : LabelExtension.Get("Verify email"),
+                SecondaryButtonText = LabelExtension.Get("Request another code"),
+                CloseButtonText = LabelExtension.Get("Back to sign in"),
                 DefaultButton = ContentDialogButton.Close
             };
             SubmitAccountForm(confirm, confirmError, async () =>
@@ -86,8 +86,8 @@ public sealed partial class MainWindow
 
             if (result == ContentDialogResult.Primary)
             {
-                accountNotice = reset ? "Password reset. Sign in with your new password."
-                    : "Email verified. Sign in to open or create your cloud library.";
+                accountNotice = reset ? LabelExtension.Get("Password reset. Sign in with your new password.")
+                    : LabelExtension.Get("Email verified. Sign in to open or create your cloud library.");
                 return (address, emailAddress);
             }
             if (result != ContentDialogResult.Secondary) return (address, emailAddress);

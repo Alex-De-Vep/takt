@@ -18,6 +18,10 @@ public partial class App : Application
         }
         // One process owns the SQLite library and refresh-token rotation.
         instance.Activated += (_, _) => window?.DispatcherQueue.TryEnqueue(() => window.Activate());
+        string language;
+        try { language = Services.Preferences.Read().Language; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { language = "system"; }
+        Localization.AppLanguage.Apply(language);
         window = new MainWindow(); window.Activate();
     }
 }

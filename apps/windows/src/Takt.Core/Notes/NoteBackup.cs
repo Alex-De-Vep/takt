@@ -9,7 +9,7 @@ public sealed record NoteBackup(int FormatVersion, string CreatedAt, List<NoteDo
     public static string Export(NotesState state)
     {
         var notes = state.Notes.Where(n => !n.Document.IsPurged && !n.Document.Expired(NoteDocument.Now)).Select(n => n.Document).ToList();
-        foreach (var note in notes) NoteCodec.Validate(note);
+        foreach (var note in notes) NoteCodec.ValidateStored(note);
         string json = JsonSerializer.Serialize(new NoteBackup(1, Wire.Time(), notes), Wire.Json);
         if (System.Text.Encoding.UTF8.GetByteCount(json) > MaxBytes) throw new InvalidDataException("Note backup exceeds 64 MiB.");
         return json;
@@ -26,7 +26,7 @@ public sealed record NoteBackup(int FormatVersion, string CreatedAt, List<NoteDo
         List<NoteDocument> notes = [];
         foreach (var original in backup.Notes)
         {
-            NoteCodec.Validate(original); if (original.IsPurged || original.Expired(NoteDocument.Now)) continue;
+            NoteCodec.ValidateStored(original); if (original.IsPurged || original.Expired(NoteDocument.Now)) continue;
             string folder = original.FolderId() is { } id && library.Folders.Any(f => f.Id == id) ? NoteDocument.FolderKey(id) : "inbox";
             notes.Add(original with { Folder = folder });
         }

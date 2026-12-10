@@ -123,7 +123,7 @@ internal static class LibraryArchive
             var edits = TaskBackup.Plan(manifest.Tasks, preserveIds: true);
             var folders = edits.Where(e => e.Type == "folder").Select(e => e.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var taskIds = edits.Where(e => e.Type == "task").Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
-            foreach (var note in manifest.Notes) NoteCodec.Validate(note);
+            foreach (var note in manifest.Notes) NoteCodec.ValidateStored(note);
             var noteIds = manifest.Notes.Select(note => Guid.Parse(note.Id).ToString("D")).ToHashSet(StringComparer.Ordinal);
             if (noteIds.Count != manifest.Notes.Count)
                 throw new InvalidDataException("The backup contains duplicate notes.");

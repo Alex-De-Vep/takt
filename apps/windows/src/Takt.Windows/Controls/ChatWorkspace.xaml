@@ -1,31 +1,111 @@
 <UserControl x:Class="Takt.Windows.Controls.ChatWorkspace"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ xmlns:lang="using:Takt.Windows.Localization" xmlns:views="using:Takt.Windows.ViewModels" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <UserControl.Resources><ResourceDictionary><ResourceDictionary.ThemeDictionaries><ResourceDictionary x:Key="Default"><SolidColorBrush x:Key="ChatUserFill" Color="#282C37"/><LinearGradientBrush x:Key="ChatAccent" StartPoint="0,0" EndPoint="1,1">
+<GradientStop Color="#2E58FF" Offset="0.000"/>
+<GradientStop Color="#584FFF" Offset="0.083"/>
+<GradientStop Color="#7446FC" Offset="0.167"/>
+<GradientStop Color="#8C3DF4" Offset="0.250"/>
+<GradientStop Color="#A134E8" Offset="0.333"/>
+<GradientStop Color="#B42BD9" Offset="0.417"/>
+<GradientStop Color="#C51FC6" Offset="0.500"/>
+<GradientStop Color="#D410B1" Offset="0.583"/>
+<GradientStop Color="#E0009A" Offset="0.667"/>
+<GradientStop Color="#EA0080" Offset="0.750"/>
+<GradientStop Color="#F20066" Offset="0.833"/>
+<GradientStop Color="#F90046" Offset="0.917"/>
+<GradientStop Color="#FF0000" Offset="1.000"/>
+</LinearGradientBrush><LinearGradientBrush x:Key="ChatReplyFill" Opacity="0.13" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#2E58FF" Offset="0.000"/><GradientStop Color="#584FFF" Offset="0.083"/><GradientStop Color="#7446FC" Offset="0.167"/><GradientStop Color="#8C3DF4" Offset="0.250"/><GradientStop Color="#A134E8" Offset="0.333"/><GradientStop Color="#B42BD9" Offset="0.417"/><GradientStop Color="#C51FC6" Offset="0.500"/><GradientStop Color="#D410B1" Offset="0.583"/><GradientStop Color="#E0009A" Offset="0.667"/><GradientStop Color="#EA0080" Offset="0.750"/><GradientStop Color="#F20066" Offset="0.833"/><GradientStop Color="#F90046" Offset="0.917"/><GradientStop Color="#FF0000" Offset="1.000"/></LinearGradientBrush></ResourceDictionary><ResourceDictionary x:Key="Light"><SolidColorBrush x:Key="ChatUserFill" Color="#EDF1F8"/><LinearGradientBrush x:Key="ChatAccent" StartPoint="0,0" EndPoint="1,1">
+<GradientStop Color="#2E58FF" Offset="0.000"/>
+<GradientStop Color="#584FFF" Offset="0.083"/>
+<GradientStop Color="#7446FC" Offset="0.167"/>
+<GradientStop Color="#8C3DF4" Offset="0.250"/>
+<GradientStop Color="#A134E8" Offset="0.333"/>
+<GradientStop Color="#B42BD9" Offset="0.417"/>
+<GradientStop Color="#C51FC6" Offset="0.500"/>
+<GradientStop Color="#D410B1" Offset="0.583"/>
+<GradientStop Color="#E0009A" Offset="0.667"/>
+<GradientStop Color="#EA0080" Offset="0.750"/>
+<GradientStop Color="#F20066" Offset="0.833"/>
+<GradientStop Color="#F90046" Offset="0.917"/>
+<GradientStop Color="#FF0000" Offset="1.000"/>
+</LinearGradientBrush><LinearGradientBrush x:Key="ChatReplyFill" Opacity="0.13" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#2E58FF" Offset="0.000"/><GradientStop Color="#584FFF" Offset="0.083"/><GradientStop Color="#7446FC" Offset="0.167"/><GradientStop Color="#8C3DF4" Offset="0.250"/><GradientStop Color="#A134E8" Offset="0.333"/><GradientStop Color="#B42BD9" Offset="0.417"/><GradientStop Color="#C51FC6" Offset="0.500"/><GradientStop Color="#D410B1" Offset="0.583"/><GradientStop Color="#E0009A" Offset="0.667"/><GradientStop Color="#EA0080" Offset="0.750"/><GradientStop Color="#F20066" Offset="0.833"/><GradientStop Color="#F90046" Offset="0.917"/><GradientStop Color="#FF0000" Offset="1.000"/></LinearGradientBrush></ResourceDictionary><ResourceDictionary x:Key="HighContrast"><SolidColorBrush x:Key="ChatUserFill" Color="{ThemeResource SystemColorWindowColor}"/><SolidColorBrush x:Key="ChatAccent" Color="{ThemeResource SystemColorHighlightColor}"/><SolidColorBrush x:Key="ChatReplyFill" Color="{ThemeResource SystemColorWindowColor}"/></ResourceDictionary></ResourceDictionary.ThemeDictionaries>
+  <ControlTemplate x:Key="ChatSymbolTemplate" TargetType="ContentControl">
+    <Viewbox Stretch="Uniform">
+     <Grid Width="20" Height="20">
+      <Path Stroke="{ThemeResource ChatAccent}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M 9,3.8 C 4.7,3.8 1.5,6.1 1.5,10 C 1.5,12.2 2.5,14 4.4,15.2 L 3.8,18.3 Q 6.2,17.4 7.7,16.3 C 13.2,17.1 17.2,14.7 17.2,10.6"/>
+      <Path Fill="{ThemeResource ChatAccent}" Data="M 15,0.8 Q 15.7,4.6 19.3,5.3 Q 15.7,6.1 15,9.9 Q 14.3,6.1 10.7,5.3 Q 14.3,4.6 15,0.8 Z"/>
+     </Grid>
+    </Viewbox>
+  </ControlTemplate>
+  <DataTemplate x:Key="ModelCapabilityTemplate" x:DataType="views:CatalogModelRow">
+   <StackPanel Spacing="1" Padding="0,3" AutomationProperties.Name="{x:Bind AccessibleName}" ToolTipService.ToolTip="{x:Bind Id}">
+    <TextBlock Text="{x:Bind Id}" TextTrimming="CharacterEllipsis"/>
+    <TextBlock Text="{x:Bind Detail}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+   </StackPanel>
+  </DataTemplate>
+ </ResourceDictionary></UserControl.Resources>
  <Grid Background="{ThemeResource LayerFillColorDefaultBrush}" Padding="12" RowSpacing="10">
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-  <Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-   <TextBlock Text="AI chat" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center"/>
-   <Button x:Name="NewChatButton" Grid.Column="1" Click="NewChat_Click" ToolTipService.ToolTip="New conversation" AutomationProperties.Name="New conversation"><SymbolIcon Symbol="Add"/></Button>
-   <Button x:Name="HistoryButton" Grid.Column="2" Click="History_Click" ToolTipService.ToolTip="Conversation history" AutomationProperties.Name="Conversation history"><FontIcon Glyph="&#xE81C;"/></Button>
-   <Button x:Name="ChatSettingsButton" Grid.Column="3" Click="Settings_Click" ToolTipService.ToolTip="AI connections and models" AutomationProperties.Name="AI connections and models"><SymbolIcon Symbol="Setting"/></Button>
+  <Grid ColumnSpacing="8">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <StackPanel x:Name="ChatIdentity" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Left" VerticalAlignment="Center">
+    <ContentControl Template="{StaticResource ChatSymbolTemplate}" Width="20" Height="20" IsTabStop="False" AutomationProperties.AccessibilityView="Raw"/>
+    <TextBlock Text="{Binding AIChat, Source={StaticResource UiLabels}}" Foreground="{ThemeResource ChatAccent}" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center"/>
+   </StackPanel>
+   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+    <Button x:Name="NewChatButton" Click="NewChat_Click" ToolTipService.ToolTip="{Binding NewConversation, Source={StaticResource UiLabels}}" AutomationProperties.Name="{Binding NewConversation, Source={StaticResource UiLabels}}"><SymbolIcon Symbol="Add"/></Button>
+    <Button x:Name="HistoryButton" Click="History_Click" ToolTipService.ToolTip="{Binding ConversationHistory, Source={StaticResource UiLabels}}" AutomationProperties.Name="{Binding ConversationHistory, Source={StaticResource UiLabels}}"><FontIcon Glyph="&#xE81C;"/></Button>
+    <Button x:Name="CloseChatButton" Click="CloseChat_Click" ToolTipService.ToolTip="{Binding Close, Source={StaticResource UiLabels}}" AutomationProperties.Name="{Binding Close, Source={StaticResource UiLabels}}"><SymbolIcon Symbol="Cancel"/></Button>
+   </StackPanel>
   </Grid>
-  <TextBlock Grid.Row="1" x:Name="ConversationTitle" Text="New conversation" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+  <TextBlock Grid.Row="1" x:Name="ConversationTitle" Text="{Binding NewConversation, Source={StaticResource UiLabels}}" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
   <ScrollViewer Grid.Row="2" x:Name="ConversationScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
    <StackPanel x:Name="MessagePanel" Spacing="12" Padding="0,0,4,12"/>
   </ScrollViewer>
-  <StackPanel Grid.Row="3" Spacing="6">
-   <TextBlock Text="Attach context to your next message" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-   <StackPanel Orientation="Horizontal" Spacing="12"><CheckBox x:Name="IncludeFolder" Content="Folder"/><CheckBox x:Name="IncludeTask" Content="Task"/><CheckBox x:Name="IncludeNote" Content="Note"/></StackPanel>
-   <TextBlock Text="Your message, conversation history and chosen context are sent to the selected provider. Changes always need your review." TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-  </StackPanel>
-  <StackPanel Grid.Row="4" Spacing="8">
-   <ComboBox x:Name="ConnectionPicker" PlaceholderText="Connect an AI provider" DisplayMemberPath="DisplayName" HorizontalAlignment="Stretch" SelectionChanged="Connection_Changed" AutomationProperties.Name="AI connection"/>
-   <ComboBox x:Name="ModelPicker" PlaceholderText="Choose a model" HorizontalAlignment="Stretch" SelectionChanged="Model_Changed" AutomationProperties.Name="Chat model"/>
-  </StackPanel>
-  <Grid Grid.Row="5" ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-   <TextBox x:Name="Prompt" PlaceholderText="Message the assistant…" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="32000" MaxHeight="180" MinHeight="72" KeyDown="Prompt_KeyDown" AutomationProperties.Name="Message"/>
-   <Button Grid.Column="1" x:Name="SendButton" Content="Send" Click="Send_Click" VerticalAlignment="Bottom" Style="{StaticResource AccentButtonStyle}"/>
+  <ScrollViewer x:Name="ConnectionNotice" Grid.RowSpan="7" Margin="0,40" VerticalAlignment="Center"
+                HorizontalContentAlignment="Stretch" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+   <StackPanel Spacing="10" MaxWidth="320" HorizontalAlignment="Left">
+    <ContentControl x:Name="WelcomeSymbol" Template="{StaticResource ChatSymbolTemplate}" Width="28" Height="28" HorizontalAlignment="Left"
+                    IsTabStop="False" AutomationProperties.AccessibilityView="Raw"/>
+    <TextBlock x:Name="WelcomeHeading" Text="{Binding YourAIAssistant, Source={StaticResource UiLabels}}" Foreground="{ThemeResource ChatAccent}"
+               Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Left" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2"/>
+    <TextBlock x:Name="ConnectionDescription" TextWrapping="Wrap" TextAlignment="Left" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+    <Border HorizontalAlignment="Left" CornerRadius="6" Background="{ThemeResource ChatAccent}">
+     <Button x:Name="ConnectButton" Click="Connect_Click" Content="{Binding Connect, Source={StaticResource UiLabels}}"
+             Padding="14,5" CornerRadius="6" Style="{StaticResource AccentButtonStyle}" Background="Transparent">
+      <Button.Resources>
+       <ResourceDictionary>
+        <ResourceDictionary.ThemeDictionaries>
+         <ResourceDictionary x:Key="Default">
+          <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#10000000"/>
+          <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#20000000"/>
+         </ResourceDictionary>
+         <ResourceDictionary x:Key="HighContrast">
+          <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="{ThemeResource SystemColorHighlightColor}"/>
+          <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="{ThemeResource SystemColorHighlightColor}"/>
+         </ResourceDictionary>
+        </ResourceDictionary.ThemeDictionaries>
+       </ResourceDictionary>
+      </Button.Resources>
+      <Button.Foreground><SolidColorBrush Color="{ThemeResource SystemColorHighlightTextColor}"/></Button.Foreground>
+     </Button>
+    </Border>
+   </StackPanel>
+  </ScrollViewer>
+  <Grid x:Name="ContextControls" Grid.Row="3" ColumnSpacing="6" HorizontalAlignment="Left">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <Button x:Name="DocumentContext" MaxWidth="154" Height="28" Padding="6,0" Style="{StaticResource SubtleButtonStyle}" Click="DocumentContext_Click"/>
+   <Button x:Name="FolderContext" Grid.Column="1" MaxWidth="148" Height="28" Padding="6,0" Style="{StaticResource SubtleButtonStyle}">
+    <Button.Flyout><MenuFlyout x:Name="FolderMenu" Opening="FolderMenu_Opening"/></Button.Flyout>
+   </Button>
   </Grid>
+  <Grid x:Name="Composer" Grid.Row="4" ColumnSpacing="4">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <TextBox x:Name="Prompt" PlaceholderText="{Binding MessageTheAssistant, Source={StaticResource UiLabels}}" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="32000" MaxHeight="144" MinHeight="44" PreviewKeyDown="Prompt_KeyDown" AutomationProperties.Name="{Binding Message, Source={StaticResource UiLabels}}"/>
+   <Button Grid.Column="1" x:Name="SendButton" Width="32" Height="32" Padding="0" Click="Send_Click" VerticalAlignment="Bottom" Style="{StaticResource SubtleButtonStyle}"><FontIcon x:Name="SendIcon" FontSize="17" Glyph="&#xE724;" Foreground="{ThemeResource ChatAccent}"/></Button>
+  </Grid>
+  <ComboBox Grid.Row="5" x:Name="ModelPicker" Style="{StaticResource CompactAIComboBoxStyle}" HorizontalAlignment="Left" MaxWidth="200" PlaceholderText="{Binding ChooseAModel, Source={StaticResource UiLabels}}" AutomationProperties.Name="{Binding ChatModel, Source={StaticResource UiLabels}}" SelectionChanged="Model_Changed"/>
   <InfoBar Grid.Row="6" x:Name="ChatProblem" IsOpen="False" IsClosable="True" Severity="Warning"/>
  </Grid>
 </UserControl>

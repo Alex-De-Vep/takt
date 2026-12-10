@@ -41,12 +41,15 @@ public sealed class NoteSync(NoteStore store)
                 await store.ReceiveAsync(workspace, id, downloaded.Revision, bytes); remote[id] = downloaded.Revision;
             }
             catch (Exception e) when (e is InvalidDataException or JsonException or FormatException)
-            { errors.Add("One note could not be read. Its local content has not been replaced."); }
+            {
+                string reason = e is InvalidDataException ? e.Message : e is JsonException ? "Invalid note response." : "Invalid downloaded note encoding.";
+                errors.Add(reason);
+            }
         }
         foreach (var pending in await store.PendingAsync(workspace))
         {
             ct.ThrowIfCancellationRequested();
-            var document = NoteCodec.Decode(pending.Bytes, pending.Id);
+            var document = NoteCodec.Decode(pending.Bytes, pending.Id, allowPreview: true);
             if (pending.Bytes.Length > limit) { errors.Add("A note exceeds the server size limit."); continue; }
             if (document.RichText is not null && formatVersion < 1) { errors.Add("Update the server to sync formatted notes."); continue; }
             // Use the revision held by this document. Failed downloads must never

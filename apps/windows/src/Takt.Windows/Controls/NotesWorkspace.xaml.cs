@@ -7,6 +7,7 @@ using System.Collections.ObjectModel;
 using System.Text.Json;
 using Takt.Core.Models;
 using Takt.Core.Notes;
+using Takt.Windows.Localization;
 using Takt.Windows.Services;
 using Takt.Windows.ViewModels;
 using global::Windows.ApplicationModel.DataTransfer;
@@ -38,7 +39,12 @@ public sealed partial class NotesWorkspace : UserControl
     private Task presentation = Task.CompletedTask;
     private readonly SemaphoreSlim refreshGate = new(1, 1);
     public string? SelectedNoteId => draft?.Document.Id;
-    public bool IsDirty => draft is not null && (bodyDirty || titleDirty || folderDirty);
+    internal string? AttachableNoteId => draft is { Document.DeletedAt: null, Document.IsPurged: false } ? draft.Document.Id : null;
+    internal string? SelectedNoteTitle => draft?.Document.Title;
+    internal event EventHandler? SelectionUpdated;
+    internal Func<Task<bool>> SelectSpeechModelAsync { get; set; } = () => Task.FromResult(false);
+    private bool EditableDraft => draft is { Document: { PreviewOnly: false, DeletedAt: null, IsPurged: false } };
+    public bool IsDirty => EditableDraft && (bodyDirty || titleDirty || folderDirty);
     public bool IsRecording => recorder.IsRecording;
     public event EventHandler? Changed;
     public event EventHandler? TasksRequested;
@@ -68,6 +74,14 @@ public sealed partial class NotesWorkspace : UserControl
     public Task CreateNoteAsync() => SerializeAsync(CreateNoteCoreAsync);
     public Task MoveAsync(string id, string folder) => SerializeAsync(() => MoveCoreAsync(id, folder));
     public Task TrashSelectedAsync() => SerializeAsync(TrashSelectedCoreAsync);
+    public Task OpenNoteAsync(string id) => SerializeAsync(async () =>
+    {
+        await SaveCoreAsync();
+        var note = await store.FindAsync(library.Workspace, id);
+        if (note is null || note.Document.IsPurged) throw new InvalidOperationException("Note unavailable.");
+        await WithEditorLockedAsync(async () => { await ShowAsync(note); UpdateLayout(); });
+        await RefreshCoreAsync(library);
+    });
     public void FocusSearch() => NotesSearch.Focus(FocusState.Programmatic);
     private async Task OpenSectionCoreAsync(string next, Library tasks)
     {
@@ -110,12 +124,11 @@ public sealed partial class NotesWorkspace : UserControl
                 int old = Rows.ToList().FindIndex(n => n.Id == visible[i].Id);
                 if (old < 0) Rows.Insert(i, visible[i]); else { if (old != i) Rows.Move(old, i); if (Rows[i] != visible[i]) Rows[i] = visible[i]; }
             }
-            NotesHeading.Text = section switch { "notes:all" => "All Notes", "notes:trash" => "Recently Deleted", "inbox" => "Unfiled Notes", _ => library.Folders.FirstOrDefault(f => NoteDocument.FolderKey(f.Id) == section)?.Text("name") ?? "Notes" };
-            NotesCount.Text = $"Notes: {visible.Count}";
+            NotesHeading.Text = section switch { "notes:all" => LabelExtension.Get("All Notes"), "notes:trash" => LabelExtension.Get("Recently Deleted"), "inbox" => LabelExtension.Get("Unfiled Notes"), _ => library.Folders.FirstOrDefault(f => NoteDocument.FolderKey(f.Id) == section)?.Text("name") ?? LabelExtension.Get("Notes") };
+            NotesCount.Text = visible.Count.ToString();
             EmptyNotes.Visibility = visible.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             TrashHint.Visibility = section == "notes:trash" ? Visibility.Visible : Visibility.Collapsed;
             CreateNoteButton.Visibility = section == "notes:trash" ? Visibility.Collapsed : Visibility.Visible;
-            NewNoteToolbar.IsEnabled = section != "notes:trash";
             FolderTasksButton.Visibility = section.StartsWith("folder-", StringComparison.Ordinal) ? Visibility.Visible : Visibility.Collapsed;
             NotesList.SelectedItem = Rows.FirstOrDefault(n => n.Id == draft?.Document.Id);
             var current = state.Notes.FirstOrDefault(n => n.Document.Id == draft?.Document.Id);
@@ -143,23 +156,33 @@ public sealed partial class NotesWorkspace : UserControl
         {
             NoteTitle.IsReadOnly = true; NoteFolder.IsEnabled = false; NoteBody.IsReadOnly = true; FormatBar.IsEnabled = false;
             draft = note; bodyDirty = titleDirty = folderDirty = false;
+            SelectionUpdated?.Invoke(this, EventArgs.Empty);
             NoteEditorScroll.Visibility = note is null ? Visibility.Collapsed : Visibility.Visible;
             NoNoteSelected.Visibility = note is null ? Visibility.Visible : Visibility.Collapsed;
-            PinNoteButton.IsEnabled = TrashNoteButton.IsEnabled = note is not null && note.Document.DeletedAt is null;
-            RestoreNoteButton.Visibility = note?.Document.DeletedAt is not null ? Visibility.Visible : Visibility.Collapsed;
-            RecordNoteButton.IsEnabled = RecordCallButton.IsEnabled = !IsRecording && note is not null && note.Document.DeletedAt is null;
-            if (note is null) { AudioClips.ItemsSource = null; return; }
+            PinNoteButton.IsEnabled = TrashNoteButton.IsEnabled = note is not null && !note.Document.PreviewOnly && note.Document.DeletedAt is null;
+            RestoreNoteButton.Visibility = note?.Document.DeletedAt is not null && !note.Document.PreviewOnly ? Visibility.Visible : Visibility.Collapsed;
+            RecordNoteButton.IsEnabled = RecordCallButton.IsEnabled = !IsRecording && note is not null && !note.Document.PreviewOnly && note.Document.DeletedAt is null;
+            if (note is null) { AudioCards.Children.Clear(); return; }
             var document = note.Document; NoteTitle.Text = document.Title;
-            NoteFolder.ItemsSource = new[] { new FolderChoice("inbox", "Unfiled") }.Concat(library.Folders.Select(f => new FolderChoice(NoteDocument.FolderKey(f.Id), f.Text("name") ?? "Folder"))).ToList();
-            NoteFolder.SelectedValue = document.FolderId() is { } id && library.Folders.Any(f => f.Id == id) ? document.Folder : "inbox";
+            RefreshLanguage();
             PinNoteButton.IsChecked = document.Pinned;
-            NoteUpdated.Text = "Updated " + NoteDocument.Date(document.UpdatedAt).ToLocalTime().ToString("f");
-            NoteBody.IsReadOnly = true;
-            await editor.LoadAsync(document);
-            NoteTitle.IsReadOnly = document.DeletedAt is not null; NoteFolder.IsEnabled = document.DeletedAt is null;
-            NoteBody.IsReadOnly = document.DeletedAt is not null;
+            // RichEdit requires a writable document even when loading a read-only preview.
+            NoteBody.IsEnabled = false;
+            try
+            {
+                NoteBody.IsReadOnly = false;
+                await editor.LoadAsync(document);
+                NoteTitle.IsReadOnly = document.PreviewOnly || document.DeletedAt is not null;
+            }
+            finally
+            {
+                NoteBody.IsReadOnly = NoteTitle.IsReadOnly;
+                NoteBody.IsEnabled = true;
+            }
+            NoteFolder.IsEnabled = !NoteTitle.IsReadOnly;
             FormatBar.IsEnabled = !NoteBody.IsReadOnly;
-            AudioClips.ItemsSource = audio.List(library.Workspace, document.Id);
+            insertedClips = await store.InsertedTranscriptsAsync(library.Workspace, document.Id);
+            RefreshAudioCards();
         }
         finally { loading = previous; completed.TrySetResult(); presentation = Task.CompletedTask; }
     }
@@ -170,6 +193,7 @@ public sealed partial class NotesWorkspace : UserControl
         try
         {
             if (!IsDirty || draft is null || loading) return;
+            bool savedChanges = false;
             while (IsDirty && draft is { } original && !loading)
             {
             long capturedVersion = editVersion;
@@ -178,10 +202,18 @@ public sealed partial class NotesWorkspace : UserControl
             if (note.DeletedAt is not null) throw new InvalidOperationException("Restore the note before editing it.");
             if (bodyDirty)
             {
-                var content = editor.Capture(); note = note with { Text = content.Text, Document = "", RichText = content.RichText };
+                var content = editor.Capture();
+                if (note.Text != content.Text || note.RichText is not { } rich ||
+                    rich.Version != content.RichText.Version || !rich.Spans.SequenceEqual(content.RichText.Spans))
+                    note = note with { Text = content.Text, Document = "", RichText = content.RichText };
             }
             if (titleDirty) note = note with { Title = NoteTitle.Text.Trim() };
             if (folderDirty && NoteFolder.SelectedValue is string folder) note = note with { Folder = folder };
+            if (note == original.Document)
+            {
+                bodyDirty = titleDirty = folderDirty = false;
+                break;
+            }
             note = note with { UpdatedAt = NoteDocument.Now };
             var current = await store.FindAsync(workspace, note.Id);
             if (current?.Document.IsPurged == true || current?.Document.Expired(NoteDocument.Now) == true)
@@ -190,6 +222,7 @@ public sealed partial class NotesWorkspace : UserControl
                 note = note.Copy() with { DeletedAt = null, Purged = null }; original = new(note, "", null);
             }
             var saved = await store.SaveAsync(workspace, current?.Document.IsPurged == true || current?.Document.Expired(NoteDocument.Now) == true ? null : original.Digest, note);
+            savedChanges = true;
             string previousId = draft.Document.Id;
             draft = saved;
             if (editVersion == capturedVersion) bodyDirty = titleDirty = folderDirty = false;
@@ -201,12 +234,34 @@ public sealed partial class NotesWorkspace : UserControl
             }
             // Do not reload the rich document on autosave: selection, undo history,
             // scroll position and typing attributes must remain intact.
-            NoteUpdated.Text = "Updated " + NoteDocument.Date(saved.Document.UpdatedAt).ToLocalTime().ToString("f");
+            NoteUpdated.Text = UpdatedLabel(saved.Document);
             }
-            await RefreshCoreAsync(library); Changed?.Invoke(this, EventArgs.Empty);
+            if (savedChanges)
+            {
+                await RefreshCoreAsync(library);
+                Changed?.Invoke(this, EventArgs.Empty);
+            }
         }
         finally { saving.Release(); }
     }
+    private static string UpdatedLabel(NoteDocument document) =>
+        string.Format(AppLanguage.Culture, LabelExtension.Get("Updated {0:f}"), NoteDocument.Date(document.UpdatedAt).ToLocalTime()) +
+        (document.PreviewOnly ? " · " + LabelExtension.Get("Read only") : "");
+
+    internal void RefreshLanguage()
+    {
+        if (draft is not { Document: var document }) return;
+        bool wasLoading = loading;
+        loading = true;
+        try
+        {
+            NoteFolder.ItemsSource = new[] { new FolderChoice("inbox", LabelExtension.Get("Unfiled")) }.Concat(library.Folders.Select(f => new FolderChoice(NoteDocument.FolderKey(f.Id), f.Text("name") ?? LabelExtension.Get("Folder")))).ToList();
+            NoteFolder.SelectedValue = document.FolderId() is { } id && library.Folders.Any(f => f.Id == id) ? document.Folder : "inbox";
+            NoteUpdated.Text = UpdatedLabel(document);
+        }
+        finally { loading = wasLoading; }
+    }
+
     private async Task CreateNoteCoreAsync()
     {
         await SaveCoreAsync();
@@ -244,14 +299,23 @@ public sealed partial class NotesWorkspace : UserControl
     private async Task Run(Func<Task> action)
     {
         try { await SerializeAsync(action); }
-        catch (Exception e) { ShowProblem("The note could not be updated", e is ArgumentException or InvalidDataException or InvalidOperationException ? e.Message : "The existing note and draft have been kept. Try again."); }
+        catch (Exception e) { ShowProblem("The note could not be updated", e is ArgumentException or InvalidDataException or InvalidOperationException ? e.Message : LabelExtension.Get("The existing note and draft have been kept. Try again.")); }
     }
-    private void ShowProblem(string title, string message) { NotesProblem.Title = title; NotesProblem.Message = message; NotesProblem.IsOpen = true; }
-    private async Task<bool> Confirm(string title, string message, string primary) => await new ContentDialog { XamlRoot = XamlRoot, Title = title,
-        Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap }, PrimaryButtonText = primary, CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close }.ShowAsync() == ContentDialogResult.Primary;
-    private void Title_TextChanged(object sender, TextChangedEventArgs e) { if (!loading) { ++editVersion; titleDirty = true; ScheduleSave(); } }
-    private void Body_TextChanged(object sender, RoutedEventArgs e) { if (!loading) { ++editVersion; bodyDirty = true; ScheduleSave(); } }
-    private void Folder_SelectionChanged(object sender, SelectionChangedEventArgs e) { if (!loading) { ++editVersion; folderDirty = true; ScheduleSave(); } }
+    private void ShowProblem(string title, string message) { NotesProblem.Title = LabelExtension.Get(title); NotesProblem.Message = LabelExtension.Get(message); NotesProblem.IsOpen = true; }
+    private async Task<bool> Confirm(string title, string message, string primary) => await new ContentDialog { XamlRoot = XamlRoot, Title = LabelExtension.Get(title),
+        Content = new TextBlock { Text = LabelExtension.Get(message), TextWrapping = TextWrapping.Wrap }, PrimaryButtonText = LabelExtension.Get(primary), CloseButtonText = LabelExtension.Get("Cancel"), DefaultButton = ContentDialogButton.Close }.ShowAsync() == ContentDialogResult.Primary;
+    // TextChanging runs synchronously, so loading a note cannot queue a user edit after loading ends.
+    private void Title_TextChanging(TextBox sender, TextBoxTextChangingEventArgs e)
+    {
+        if (loading || !EditableDraft || sender.IsReadOnly) return;
+        ++editVersion; titleDirty = true; ScheduleSave();
+    }
+    private void Body_TextChanging(RichEditBox sender, RichEditBoxTextChangingEventArgs e)
+    {
+        if (loading || !EditableDraft || sender.IsReadOnly) return;
+        ++editVersion; bodyDirty = true; ScheduleSave();
+    }
+    private void Folder_SelectionChanged(object sender, SelectionChangedEventArgs e) { if (!loading && EditableDraft && NoteFolder.IsEnabled) { ++editVersion; folderDirty = true; ScheduleSave(); } }
     private async void Search_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs e) { if (!loading && store is not null) await Run(() => RefreshCoreAsync(library)); }
     private async void Notes_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -259,7 +323,6 @@ public sealed partial class NotesWorkspace : UserControl
         await Run(async () => { await SaveCoreAsync(); await WithEditorLockedAsync(async () => { var note = await store.FindAsync(library.Workspace, row.Id); await ShowAsync(note); UpdateLayout(); }); });
     }
     private async void NewNote_Click(object sender, RoutedEventArgs e) => await Run(CreateNoteCoreAsync);
-    private async void SaveNote_Click(object sender, RoutedEventArgs e) => await Run(SaveCoreAsync);
     private async void PinNote_Click(object sender, RoutedEventArgs e)
     { bool pinned = PinNoteButton.IsChecked == true; await Run(() => MetadataAsync(n => n with { Pinned = pinned })); }
     private async void RestoreNote_Click(object sender, RoutedEventArgs e) => await Run(() => MetadataAsync(n => n with { DeletedAt = null }));
@@ -278,14 +341,14 @@ public sealed partial class NotesWorkspace : UserControl
     private void Title_KeyDown(object sender, KeyRoutedEventArgs e) { if (e.Key == VirtualKey.Enter) { e.Handled = true; NoteBody.Focus(FocusState.Programmatic); } }
     private void Format_Click(object sender, RoutedEventArgs e)
     {
-        if (loading || NoteBody.IsReadOnly || !NoteEditorScroll.IsEnabled) return;
-        try { editor.Format((string)((AppBarButton)sender).Tag); ++editVersion; bodyDirty = true; ScheduleSave(); }
+        if (loading || NoteBody.IsReadOnly || !NoteEditorScroll.IsEnabled || sender is not Button { Tag: string format }) return;
+        try { editor.Format(format); ++editVersion; bodyDirty = true; ScheduleSave(); }
         catch (Exception) { ShowProblem("Formatting unavailable", "Select an editable part of the note and try again."); }
     }
     private async void InsertLink_Click(object sender, RoutedEventArgs e) => await Run(async () =>
     {
         var input = new TextBox { Header = "URL", Text = "https://" };
-        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "Insert link", Content = input, PrimaryButtonText = "Insert", CloseButtonText = "Cancel" };
+        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = LabelExtension.Get("Insert link"), Content = input, PrimaryButtonText = LabelExtension.Get("Insert"), CloseButtonText = LabelExtension.Get("Cancel") };
         if (await dialog.ShowAsync() == ContentDialogResult.Primary) { editor.Link(input.Text.Trim()); ++editVersion; bodyDirty = true; ScheduleSave(); }
     });
     private async void InsertImage_Click(object sender, RoutedEventArgs e) => await Run(async () =>

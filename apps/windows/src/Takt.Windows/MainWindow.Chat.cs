@@ -1,3 +1,4 @@
+using Takt.Windows.Localization;
 using Microsoft.UI.Xaml;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -19,6 +20,8 @@ public sealed partial class MainWindow
 
     private void UpdateSidePanelVisibility()
     {
+        CalendarShortcut.Visibility = calendarVisible ? Visibility.Collapsed : Visibility.Visible;
+        ChatShortcut.Visibility = chatVisible ? Visibility.Collapsed : Visibility.Visible;
         bool visible = calendarVisible || chatVisible;
         if (calendarVisible) panelWidth = Math.Max(336, panelWidth);
         CalendarView.Visibility = calendarVisible ? Visibility.Visible : Visibility.Collapsed;
@@ -39,6 +42,7 @@ public sealed partial class MainWindow
     });
     private async Task RefreshChatWorkspaceAsync()
     {
+        RefreshChatSelection();
         if (chatWorkspace == library.Workspace) return;
         if (!chatVisible && chatWorkspace is null) return;
         for (int attempt = 0; attempt < 3; ++attempt)
@@ -50,7 +54,8 @@ public sealed partial class MainWindow
         chatWorkspace = null; ChatView.Stop();
         throw new InvalidOperationException("The library changed while opening chat. Open the chat panel again.");
     }
-    private async Task<ChatContext> CaptureChatContextAsync(ChatContext? previous)
+    private Task<ChatContext> CaptureChatContextAsync(ChatContext? previous) => CaptureChatContextAsync(previous, null);
+    private async Task<ChatContext> CaptureChatContextAsync(ChatContext? previous, (string? Folder, string? Task, string? Note)? ids)
     {
         await SaveEditorAsync();
         var current = await store.ReadAsync();
@@ -60,8 +65,9 @@ public sealed partial class MainWindow
         string? folderId = previous is null ? section : previous.Folder?.Id;
         string? taskId = previous is null ? (showingNotes ? null : draft?.Id) : previous.Task?.Id;
         string? noteId = previous is null ? (showingNotes ? NotesView.SelectedNoteId : null) : previous.Note?.Id;
+        if (ids is { } selected) (folderId, taskId, noteId) = selected;
         var selectedFolder = current.Folders.FirstOrDefault(value => value.Id == folderId);
-        ChatFolderContext? folder = selectedFolder is null ? null : new(selectedFolder.Id, selectedFolder.Text("name") ?? "Folder");
+        ChatFolderContext? folder = selectedFolder is null ? null : new(selectedFolder.Id, selectedFolder.Text("name") ?? LabelExtension.Get("Folder"));
         ChatTaskContext? task = null;
         ChatNoteContext? note = null;
         if (taskId is not null && current.Tasks.FirstOrDefault(value => value.Id == taskId) is { } t &&
@@ -73,7 +79,10 @@ public sealed partial class MainWindow
         }
         if (notesReady && noteId is not null && await notes.FindAsync(current.Workspace, noteId) is { } saved)
         {
-            var document = saved.Document; string text = document.Text.Replace("\uFFFC", "");
+            var document = saved.Document;
+            if (document.DeletedAt is not null || document.IsPurged || document.Expired(NoteDocument.Now))
+                return new(current.Workspace, folder, task, null, DateOnly.FromDateTime(DateTime.Today), TimeZoneInfo.Local.Id);
+            string text = document.Text.Replace("\uFFFC", "");
             bool truncated = text.Length > 12000;
             if (truncated)
             {
@@ -81,7 +90,7 @@ public sealed partial class MainWindow
                 text = text[..length];
             }
             note = new(document.Id, document.Title, text, saved.Digest,
-                !truncated && document.DeletedAt is null && !document.IsPurged && !document.Expired(NoteDocument.Now), truncated);
+                !document.PreviewOnly && !truncated && document.DeletedAt is null && !document.IsPurged && !document.Expired(NoteDocument.Now), truncated);
         }
         return new(current.Workspace, folder, task, note, DateOnly.FromDateTime(DateTime.Today), previous?.TimeZone ?? TimeZoneInfo.Local.Id);
     }
@@ -108,7 +117,7 @@ public sealed partial class MainWindow
                 {
                     // Stable IDs make retrying an already committed creation harmless.
                     if (current.Entities.Any(t => t.Id == proposal.Id)) return "This task was already added.";
-                    var created = TaskRules.CreateTask(RequiredTitle(proposal), location) with { Id = proposal.Id };
+                    var created = TaskRules.CreateTask(ChatRules.CreationTitle(proposal), location) with { Id = proposal.Id };
                     if (proposal.Text is not null) created.Fields!["description"] = Wire.Value(proposal.Text);
                     ApplyProposalTaskFields(created.Fields!, proposal, context);
                     List<Edit> edits = [created];

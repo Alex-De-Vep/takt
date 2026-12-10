@@ -87,7 +87,7 @@ public sealed class ChatStore(string databasePath, bool pooling = true) : IDispo
                 .Except(applied, StringComparer.OrdinalIgnoreCase).ToArray();
             messages[index] = incoming with { Applied = applied, Dismissed = dismissed };
         }
-        return next with { Title = old.UpdatedAt > next.UpdatedAt ? old.Title : next.Title, UpdatedAt = old.UpdatedAt > next.UpdatedAt ? old.UpdatedAt : next.UpdatedAt, Messages = messages.ToArray() };
+        return next with { FolderPin = old.UpdatedAt > next.UpdatedAt ? old.FolderPin : next.FolderPin, Title = old.UpdatedAt > next.UpdatedAt ? old.Title : next.Title, UpdatedAt = old.UpdatedAt > next.UpdatedAt ? old.UpdatedAt : next.UpdatedAt, Messages = messages.ToArray() };
     }
     private static string Encode(ChatThread thread)
     {

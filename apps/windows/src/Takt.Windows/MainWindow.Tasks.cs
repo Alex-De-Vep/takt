@@ -1,6 +1,4 @@
 using Microsoft.UI.Xaml;
-using System.Text;
-using global::Windows.ApplicationModel.DataTransfer;
 using global::Windows.System;
 using global::Windows.UI.Core;
 
@@ -33,15 +31,6 @@ public sealed partial class MainWindow
         if (!ready || rendering || closing || showingNotes || draft is null) return;
         taskAutosave.Stop(); taskAutosave.Start();
     }
-    private async void CopyTask_Click(object sender, RoutedEventArgs e) => await Guard(() =>
-    {
-        if (draft is null || showingNotes) return Task.CompletedTask;
-        var text = new StringBuilder(TaskTitle.Text.Trim());
-        if (Description.Text.Length > 0) text.AppendLine().AppendLine().Append(Description.Text);
-        foreach (var item in ChecklistItems) text.AppendLine().Append(item.Completed ? "[x] " : "[ ] ").Append(item.Title);
-        var package = new DataPackage(); package.SetText(text.ToString()); Clipboard.SetContent(package);
-        return Task.CompletedTask;
-    });
     private bool FocusWithin(DependencyObject ancestor)
     {
         var focused = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Root.XamlRoot) as DependencyObject;

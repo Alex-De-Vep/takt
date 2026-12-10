@@ -1,3 +1,4 @@
+using Takt.Windows.Localization;
 using Microsoft.UI.Xaml;
 using Takt.Windows.Controls;
 using Takt.Windows.Services;
@@ -24,8 +25,8 @@ public sealed partial class MainWindow
         try { preferences.Save(); }
         catch (Exception)
         {
-            ErrorBar.Title = "Welcome preference not saved";
-            ErrorBar.Message = "You can continue working. The welcome screen may appear again next time.";
+            ErrorBar.Title = LabelExtension.Get("Welcome preference not saved");
+            ErrorBar.Message = LabelExtension.Get("You can continue working. The welcome screen may appear again next time.");
             ErrorBar.IsOpen = true;
         }
         switch (welcome.Destination)
