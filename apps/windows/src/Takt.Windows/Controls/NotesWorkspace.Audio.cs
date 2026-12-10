@@ -1,7 +1,8 @@
-using Microsoft.UI.Text;
+using Takt.Windows.Localization;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using NAudio.Wave;
 using Takt.Core.Notes;
 using Takt.Windows.Services;
 using global::Windows.Storage;
@@ -21,12 +22,20 @@ public sealed partial class NotesWorkspace
     private AudioContext? transcriptionContext;
     private TaskCompletionSource? transcriptionFinished;
     private string? recordingWorkspace, recordingNoteId, recordingTitle;
+    private string? activeClipPath;
+    private HashSet<string> insertedClips = [];
+    private readonly Dictionary<string, (TranscriptionSegmentException Error, TranscriptionSettings Settings)> clipIssues = [];
+    private TranscriptionProgress? clipProgress;
+    private TextBlock? progressText;
+    private bool startingTranscription;
     public bool IsRecordingPaused => recorder.IsPaused;
-    public string RecordingSummary => (recorder.IsPaused ? "Paused" : "Recording") + " · " + recorder.Duration.ToString(@"mm\:ss") + " · " + (string.IsNullOrWhiteSpace(recordingTitle) ? "New note" : recordingTitle);
+    public string RecordingSummary => (recorder.IsPaused ? LabelExtension.Get("Paused") : LabelExtension.Get("Recording")) + " · " + RecordingElapsed + " · " + (string.IsNullOrWhiteSpace(recordingTitle) ? LabelExtension.Get("New note") : recordingTitle);
+    internal string RecordingTitle => string.IsNullOrWhiteSpace(recordingTitle) ? LabelExtension.Get("New note") : recordingTitle;
+    public string RecordingElapsed => recorder.Duration.ToString(recorder.Duration.TotalHours >= 1 ? @"h\:mm\:ss" : @"mm\:ss");
     public event EventHandler? RecordingChanged;
     public void ToggleRecordingPause()
     {
-        recorder.TogglePause(); PauseRecording.Content = recorder.IsPaused ? "Resume" : "Pause";
+        recorder.TogglePause(); PauseRecording.Content = recorder.IsPaused ? LabelExtension.Get("Resume") : LabelExtension.Get("Pause");
         RecordingLabel.Text = RecordingSummary; RecordingChanged?.Invoke(this, EventArgs.Empty);
     }
     public Task StopRecordingAndSaveAsync() => SerializeAsync(StopRecordingAsync);
@@ -37,10 +46,10 @@ public sealed partial class NotesWorkspace
         await StopRecordingAsync();
         await SaveCoreAsync(); if (draft is null) await CreateNoteCoreAsync();
         if (draft!.Document.DeletedAt is not null) throw new InvalidOperationException("Choose an editable note before recording.");
-        if (call && !await Confirm("Record system audio and microphone?", "This captures sound from all applications on the current Windows output device, plus your microphone. The recording stays on this device until you explicitly send or export it.", "Start recording")) return;
+        if (call && !await Confirm(LabelExtension.Get("Record system audio and microphone?"), LabelExtension.Get("This captures sound from all applications on the current Windows output device, plus your microphone. The recording stays on this device until you explicitly send or export it."), LabelExtension.Get("Start recording"))) return;
         recordingWorkspace = library.Workspace; recordingNoteId = draft.Document.Id; recordingTitle = draft.Document.Title;
         recorder.Start(audio.NewPath(recordingWorkspace, recordingNoteId), call);
-        RecordingCard.Visibility = Visibility.Visible; RecordingLabel.Text = RecordingSummary; PauseRecording.Content = "Pause";
+        RecordingCard.Visibility = Visibility.Visible; RecordingLabel.Text = RecordingSummary; PauseRecording.Content = LabelExtension.Get("Pause");
         RecordNoteButton.IsEnabled = RecordCallButton.IsEnabled = false;
         recordingClock.Tick -= Recording_Tick; recordingClock.Tick += Recording_Tick; recordingClock.Start();
         RecordingChanged?.Invoke(this, EventArgs.Empty);
@@ -56,9 +65,9 @@ public sealed partial class NotesWorkspace
         // Audio remains in the original workspace/note directory even after the
         // user selects another note, switches sections, or opens Tasks.
         if (draft is not null && library.Workspace == recordingWorkspace && draft.Document.Id == recordingNoteId)
-            AudioClips.ItemsSource = audio.List(recordingWorkspace, recordingNoteId!);
+            RefreshAudioCards();
         recordingWorkspace = recordingNoteId = recordingTitle = null;
-        RecordNoteButton.IsEnabled = RecordCallButton.IsEnabled = draft is { Document.DeletedAt: null };
+        RecordNoteButton.IsEnabled = RecordCallButton.IsEnabled = EditableDraft;
         RecordingChanged?.Invoke(this, EventArgs.Empty);
         if (recorder.Failure is not null) ShowProblem("Recording stopped", "Windows could not continue capturing audio. Any captured audio has been kept. Check microphone privacy settings and the selected devices.");
     }
@@ -74,138 +83,224 @@ public sealed partial class NotesWorkspace
         catch (OperationCanceledException) { ShowProblem("Transcription paused", "Completed segments and the preview are saved on this device. Choose Transcribe again to resume."); }
         catch (Exception error) { ShowProblem("Audio operation could not finish", error is ArgumentException or InvalidDataException or InvalidOperationException ? error.Message : "Your note, recording and saved transcription progress have been kept."); }
     }
-    private async void Audio_ItemClick(object sender, ItemClickEventArgs e) => await RunAudioAsync(async () =>
+    private bool Showing(AudioContext context) => library.Workspace == context.Workspace && draft?.Document.Id == context.NoteId;
+
+    private void RefreshAudioCards()
     {
-        if (e.ClickedItem is not NoteAudioClip clip || draft is not { } selected) return;
+        AudioCards.Children.Clear();
+        progressText = null;
+        if (draft is not { } selected) return;
         var context = new AudioContext(library.Workspace, selected.Document.Id, selected.Document.Title);
-        if (!string.Equals(Path.GetDirectoryName(clip.Path), audio.DirectoryFor(context.Workspace, context.NoteId), StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Select the recording again after the note finishes loading.");
-        await SaveAsync();
-        using var player = new WaveOutEvent(); using var input = new AudioFileReader(clip.Path); player.Init(input);
-        var play = new Button { Content = "Play / pause" }; play.Click += async (_, _) => await RunAudioAsync(() => { if (player.PlaybackState == PlaybackState.Playing) player.Pause(); else player.Play(); return Task.CompletedTask; });
-        var export = new Button { Content = "Export WAV" }; export.Click += async (_, _) => await RunAudioAsync(async () =>
+        foreach (var clip in audio.List(context.Workspace, context.NoteId))
+            AudioCards.Children.Add(RecordingTile(clip, context));
+    }
+
+    private static Button ClipAction(string label, string? glyph, Func<Task> click, bool primary = false)
+    {
+        string localized = LabelExtension.Get(label);
+        var button = new Button { Style = (Style)Application.Current.Resources[primary ? "AccentButtonStyle" : "SubtleButtonStyle"],
+            Padding = primary ? new Thickness(12, 4, 12, 4) : new Thickness(6, 2, 6, 2), MinHeight = primary ? 32 : 26,
+            HorizontalAlignment = HorizontalAlignment.Left, Content = glyph is null ? localized : new FontIcon { Glyph = glyph, FontSize = 14 } };
+        if (glyph is not null) { button.Width = 28; ToolTipService.SetToolTip(button, localized); }
+        AutomationProperties.SetName(button, localized);
+        button.Click += async (_, _) => await click();
+        return button;
+    }
+
+    private Border RecordingTile(NoteAudioClip clip, AudioContext context)
+    {
+        var body = new StackPanel { Spacing = 6 };
+        var border = new Border { Child = body, Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
+            BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"], BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8), Padding = new Thickness(12) };
+        AutomationProperties.SetAutomationId(border, "RecordingCard-" + clip.Id);
+        var heading = new Grid { ColumnSpacing = 6 };
+        heading.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        heading.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var title = new TextBlock { Text = clip.DisplayName, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        heading.Children.Add(title);
+        var editor = new TextBox { Text = clip.DisplayName, MaxLength = 120, Visibility = Visibility.Collapsed };
+        AutomationProperties.SetName(editor, LabelExtension.Get("Recording name"));
+        heading.Children.Add(editor);
+        Button Action(string label, string? icon, Func<Task> action, bool primary = false) =>
+            ClipAction(label, icon, () => RunAudioAsync(action), primary);
+        Button? rename = null;
+        void SaveName()
         {
-            var picker = new FileSavePicker { SuggestedFileName = "Takt-recording-" + clip.Id }; picker.FileTypeChoices.Add("WAV recording", new List<string> { ".wav" }); InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(owner));
-            if (await picker.PickSaveFileAsync() is { } destination) await FileIO.WriteBytesAsync(destination, await File.ReadAllBytesAsync(clip.Path));
-        });
-        var reveal = new Button { Content = "Open file location" }; reveal.Click += async (_, _) => await RunAudioAsync(async () =>
-        {
-            var folder = await StorageFolder.GetFolderFromPathAsync(Path.GetDirectoryName(clip.Path)!);
-            if (!await Launcher.LaunchFolderAsync(folder)) throw new InvalidOperationException("Windows could not open the recordings folder.");
-        });
-        bool editable = selected.Document.DeletedAt is null;
-        var name = new TextBox { Header = "Recording name", Text = clip.Name, MaxLength = 120, IsReadOnly = !editable };
-        var rename = new Button { Content = "Rename", IsEnabled = editable };
-        rename.Click += async (_, _) => await RunAudioAsync(() => { audio.Rename(clip, name.Text); return Task.CompletedTask; });
-        var transcribe = new Button { Content = "Transcribe / resume…" };
-        var restart = new Button { Content = "Start a new transcription…" };
-        var preview = new Button { Content = "Review saved transcript…", IsEnabled = NoteTranscription.HasPreview(clip) };
-        var remove = new CheckBox { Content = "Delete this local recording when closing", IsEnabled = editable };
-        var text = new TextBlock { Text = "Audio and saved transcription progress stay on this Windows device. Appending transcript text syncs it with the note.", TextWrapping = TextWrapping.Wrap };
-        var panel = new StackPanel { Spacing = 12, Children = { text, name, rename, play, export, reveal, transcribe, preview, restart, remove } };
-        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "Note recording", Content = new ScrollViewer { Content = panel }, CloseButtonText = "Close" };
-        bool requested = false, reviewRequested = false, restartRequested = false;
-        transcribe.Click += (_, _) => { requested = true; dialog.Hide(); };
-        restart.Click += (_, _) => { restartRequested = true; dialog.Hide(); };
-        preview.Click += (_, _) => { reviewRequested = true; dialog.Hide(); };
-        await dialog.ShowAsync(); player.Stop();
-        if (remove.IsChecked == true) audio.Delete(clip);
-        else if (restartRequested)
-        {
-            if (await Confirm("Start a new transcription?", "Clear the saved segment progress for this recording? Its audio and existing transcript preview will be kept. Sending the audio again requires a separate confirmation.", "Clear progress"))
-            { NoteTranscription.ResetProgress(clip); await TranscribeAsync(clip, context); }
+            if (!Showing(context) || !EditableDraft) return;
+            audio.Rename(clip, editor.Text);
+            RefreshAudioCards();
         }
-        else if (requested) await TranscribeAsync(clip, context);
-        else if (reviewRequested) await ReviewTranscriptAsync(clip, context);
-        if (library.Workspace == context.Workspace && draft?.Document.Id == context.NoteId) AudioClips.ItemsSource = audio.List(context.Workspace, context.NoteId);
-    });
+        rename = Action("Rename", "\uE70F", () =>
+        {
+            if (editor.Visibility == Visibility.Visible) SaveName();
+            else
+            {
+                title.Visibility = Visibility.Collapsed;
+                editor.Visibility = Visibility.Visible; editor.Focus(FocusState.Programmatic); editor.SelectAll();
+                rename!.Content = new FontIcon { Glyph = "\uE73E", FontSize = 14 };
+                AutomationProperties.SetName(rename, LabelExtension.Get("Save name"));
+                ToolTipService.SetToolTip(rename, LabelExtension.Get("Save name"));
+            }
+            return Task.CompletedTask;
+        });
+        editor.KeyDown += async (_, args) =>
+        {
+            if (args.Key == VirtualKey.Enter) { args.Handled = true; await RunAudioAsync(() => { SaveName(); return Task.CompletedTask; }); }
+            else if (args.Key == VirtualKey.Escape) { args.Handled = true; RefreshAudioCards(); }
+        };
+        rename.IsEnabled = EditableDraft;
+        Grid.SetColumn(rename, 1); heading.Children.Add(rename); body.Children.Add(heading);
+        body.Children.Add(new TextBlock { Text = clip.Details, FontSize = 12 });
+        bool running = activeClipPath == clip.Path;
+        void Status(string value) => body.Children.Add(new TextBlock { Text = value, FontSize = 13, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
+        NoteTranscription.ClipState? state = null;
+        try { state = NoteTranscription.State(clip); }
+        catch (Exception error) when (error is IOException or InvalidDataException or System.Text.Json.JsonException)
+        { Status(LabelExtension.Get("The saved transcription progress could not be read.")); }
+        if (clipIssues.TryGetValue(clip.Path, out var issue))
+        {
+            Status(string.Format(LabelExtension.Get("Segment {0} of {1}. Completed segments are saved."), issue.Error.Index + 1, issue.Error.Total) + " " +
+                LabelExtension.Get(issue.Error.InnerException?.Message ?? ""));
+        }
+        if (running)
+        {
+            progressText = new TextBlock { Text = ProgressCaption(), TextWrapping = TextWrapping.Wrap };
+            body.Children.Add(progressText);
+            body.Children.Add(Action("Pause transcription", "\uE769", () => { transcribing?.Cancel(); return Task.CompletedTask; }));
+        }
+        else if (insertedClips.Contains(clip.Id)) Status("✓ " + LabelExtension.Get("Transcript inserted"));
+        else if (state?.Ready == true || state?.Total == 0 && NoteTranscription.HasPreview(clip))
+        {
+            if (state.HasSkipped) Status(LabelExtension.Get("The transcript contains skipped segments."));
+            if (!state.Ready) Status(LabelExtension.Get("Saved transcript preview. Review the text before inserting it."));
+            var preview = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 180, MinHeight = 48, Visibility = Visibility.Collapsed, IsReadOnly = true };
+            AutomationProperties.SetName(preview, LabelExtension.Get("Transcript"));
+            Button? insert = EditableDraft ? Action("Insert into note", null, () => InsertTranscriptAsync(clip, context, preview)) : null;
+            if (insert is not null) insert.IsEnabled = state.Ready;
+            body.Children.Add(Action("View transcript", null, () =>
+            {
+                if (preview.Visibility == Visibility.Visible) preview.Visibility = Visibility.Collapsed;
+                else
+                {
+                    preview.Text = NoteTranscription.ReadPreview(clip); preview.Visibility = Visibility.Visible;
+                    if (insert is not null) insert.IsEnabled = !string.IsNullOrWhiteSpace(preview.Text);
+                }
+                return Task.CompletedTask;
+            }));
+            body.Children.Add(preview);
+            if (insert is not null) body.Children.Add(insert);
+        }
+        if (!running && state is not null && !state.Ready && !insertedClips.Contains(clip.Id) && EditableDraft)
+        {
+            var transcribe = Action(state.Total > 0 || issue.Error is not null ? "Continue transcription" : "Transcribe", null, () => TranscribeAsync(clip, context), true);
+            transcribe.IsEnabled = activeClipPath is null;
+            body.Children.Add(transcribe);
+            if (issue.Error?.CanSkip == true)
+                body.Children.Add(Action("Skip segment", null, async () =>
+                {
+                    if (!Showing(context) || activeClipPath is not null) return;
+                    await NoteTranscription.SkipSegmentAsync(clip, issue.Settings, issue.Error.Index, CancellationToken.None);
+                    clipIssues.Remove(clip.Path); RefreshAudioCards();
+                }));
+        }
+        var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        tools.Children.Add(Action("Show in File Explorer", "\uE8B7", async () =>
+        {
+            var file = await StorageFile.GetFileFromPathAsync(clip.Path);
+            var options = new FolderLauncherOptions(); options.ItemsToSelect.Add(file);
+            await Launcher.LaunchFolderAsync(await file.GetParentAsync(), options);
+        }));
+        if (EditableDraft && !running) tools.Children.Add(Action("Delete recording", "\uE74D", async () =>
+        {
+            if (Showing(context) && await Confirm("Delete recording?", "Delete this recording and its local transcription files?", "Delete") && Showing(context))
+            { audio.Delete(clip); clipIssues.Remove(clip.Path); RefreshAudioCards(); }
+        }));
+        body.Children.Add(tools);
+        return border;
+    }
+
+    private string ProgressCaption() => clipProgress is { } p
+        ? string.Format(LabelExtension.Get("Segment {0} of {1} · {2} saved or skipped"), p.Current, p.Total, p.Completed)
+        : LabelExtension.Get("Preparing saved progress…");
+
+    private async Task<bool> ConfirmUploadAsync(NoteAudioClip clip, SavedChatConnection provider, TranscriptionSettings settings)
+    {
+        var text = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = string.Format(LabelExtension.Get("Send unfinished audio segments to {0} using {1}? Completed segments are reused. The provider may charge for transcription."), provider.DisplayName, settings.Model) };
+        var export = ClipAction("Save a copy…", null, () => RunAudioAsync(async () =>
+        {
+            var picker = new FileSavePicker { SuggestedFileName = clip.DisplayName };
+            picker.FileTypeChoices.Add("WAV", new List<string> { ".wav" });
+            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(owner));
+            if (await picker.PickSaveFileAsync() is { } destination)
+                await (await StorageFile.GetFileFromPathAsync(clip.Path)).CopyAndReplaceAsync(destination);
+        }));
+        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = LabelExtension.Get("Send recording for transcription?"),
+            Content = new StackPanel { Spacing = 8, Children = { text, export } }, PrimaryButtonText = LabelExtension.Get("Transcribe"),
+            CloseButtonText = LabelExtension.Get("Cancel") };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
+
     private async Task TranscribeAsync(NoteAudioClip clip, AudioContext context)
     {
-        if (transcribing is not null) throw new InvalidOperationException("A transcription is already running.");
-        var settings = TranscriptionSettings.Read(); var endpoint = TranscriptionSettings.Address(settings.Endpoint);
-        if (string.IsNullOrWhiteSpace(settings.Model)) throw new InvalidOperationException("Choose a model in Transcription settings first.");
-        if (!await Confirm("Send recording for transcription?", $"Send unfinished audio segments to {endpoint.Host}, using model {settings.Model}? Completed segments are reused. Audio is sent only after this confirmation; the provider may charge for transcription.", "Send recording")) return;
-        using var cancellation = new CancellationTokenSource(); transcribing = cancellation; transcriptionContext = context;
-        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); transcriptionFinished = finished;
+        if (startingTranscription || activeClipPath is not null || !Showing(context)) return;
+        startingTranscription = true;
         try
         {
-            while (true)
+            var settings = TranscriptionSettings.Read();
+            var state = NoteTranscription.State(clip);
+            if (state.Total > 0 && state.Model is { } model && state.Endpoint is { } endpoint &&
+                (settings.Model != model || settings.Endpoint != endpoint || state.ConnectionId is { } id && settings.ConnectionId != id))
             {
-                var progress = new ProgressBar { IsIndeterminate = true, MinWidth = 260 };
-                var status = new TextBlock { Text = "Preparing saved progress…", TextWrapping = TextWrapping.Wrap };
-                var running = new ContentDialog { XamlRoot = XamlRoot, Title = "Transcribing recording", Content = new StackPanel { Spacing = 12, Children = { status, progress } }, CloseButtonText = "Pause transcription" };
-                running.CloseButtonClick += (_, _) => cancellation.Cancel();
-                var shown = running.ShowAsync(); TranscriptionSegmentException? failed = null;
-                try
+                var candidates = ChatSettings.Read(Preferences.DirectoryPath).Connections
+                    .Where(p => state.ConnectionId is null || p.Id == state.ConnectionId)
+                    .Select(p => new TranscriptionSettings(endpoint, model, p.Id))
+                    .Where(s => s.ConnectedProvider() is not null).ToArray();
+                settings = candidates.Length == 1 ? candidates[0] : new();
+            }
+            if (settings.ConnectedProvider() is null)
+            {
+                if (!await SelectSpeechModelAsync()) return;
+                settings = TranscriptionSettings.Read();
+            }
+            if (settings.ConnectedProvider() is not { } provider || !Showing(context)) return;
+            if (state.Total > 0 && (state.Endpoint != settings.Endpoint || state.Model != settings.Model ||
+                state.ConnectionId is { } original && original != settings.ConnectionId))
+                throw new InvalidOperationException(string.Format(LabelExtension.Get("To continue, choose {0} from the original provider."), state.Model));
+            if (!await ConfirmUploadAsync(clip, provider, settings) || !Showing(context)) return;
+            using var cancel = new CancellationTokenSource();
+            var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            transcriptionFinished = finished; transcribing = cancel; transcriptionContext = context;
+            activeClipPath = clip.Path; clipIssues.Remove(clip.Path); clipProgress = null; RefreshAudioCards();
+            try
+            {
+                await NoteTranscription.TranscribeAsync(clip, settings, cancel.Token, new Progress<TranscriptionProgress>(p =>
                 {
-                    await NoteTranscription.TranscribeAsync(clip, settings, cancellation.Token, new Progress<TranscriptionProgress>(p =>
-                    {
-                        status.Text = $"Segment {p.Current} of {p.Total} · {p.Completed} saved or skipped";
-                        progress.IsIndeterminate = false; progress.Maximum = p.Total; progress.Value = p.Completed;
-                    }));
-                }
-                catch (TranscriptionSegmentException error) { failed = error; }
-                finally { running.Hide(); await shown; }
-                if (failed is null) break;
-                var retry = new ContentDialog { XamlRoot = XamlRoot, Title = "Segment could not be transcribed", Content = new TextBlock { Text = failed.Message, TextWrapping = TextWrapping.Wrap }, PrimaryButtonText = "Retry segment", SecondaryButtonText = "Skip segment", CloseButtonText = "Keep saved progress", DefaultButton = ContentDialogButton.Close };
-                var choice = await retry.ShowAsync();
-                if (choice == ContentDialogResult.None) return;
-                if (choice == ContentDialogResult.Secondary) await NoteTranscription.SkipSegmentAsync(clip, settings, failed.Index, cancellation.Token);
+                    if (transcribing != cancel) return;
+                    clipProgress = p;
+                    if (progressText is not null && Showing(context)) progressText.Text = ProgressCaption();
+                }));
+            }
+            catch (TranscriptionSegmentException error) { clipIssues[clip.Path] = (error, settings); }
+            finally
+            {
+                activeClipPath = null; transcribing = null; transcriptionContext = null; transcriptionFinished = null;
+                finished.TrySetResult(); RefreshAudioCards();
             }
         }
-        finally { transcribing = null; transcriptionContext = null; transcriptionFinished = null; finished.TrySetResult(); }
-        await ReviewTranscriptAsync(clip, context);
+        finally { startingTranscription = false; }
     }
-    private async Task ReviewTranscriptAsync(NoteAudioClip clip, AudioContext context)
+
+    private Task InsertTranscriptAsync(NoteAudioClip clip, AudioContext context, TextBox preview) => SerializeAsync(async () =>
     {
-        var review = new TextBox { Text = NoteTranscription.ReadPreview(clip), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 240 };
-        var result = new ContentDialog { XamlRoot = XamlRoot, Title = "Review transcript", Content = new ScrollViewer { Content = review }, PrimaryButtonText = "Append to original note", CloseButtonText = "Keep preview" };
-        var choice = await result.ShowAsync();
-        await NoteTranscription.SavePreviewAsync(clip, review.Text);
-        if (choice != ContentDialogResult.Primary || string.IsNullOrWhiteSpace(review.Text)) return;
-        await SerializeAsync(async () =>
-        {
-            if (context.Workspace != library.Workspace) throw new InvalidOperationException("Return to the recording's library before appending its transcript. The edited preview is saved.");
-            await SaveCoreAsync(); NoteEditorScroll.IsEnabled = false;
-            try
-            {
-                var original = await store.FindAsync(context.Workspace, context.NoteId) ?? throw new InvalidOperationException("The original note no longer exists. The transcript preview is saved.");
-                if (original.Document.IsPurged || original.Document.Expired(NoteDocument.Now) || original.Document.DeletedAt is not null)
-                    throw new InvalidOperationException("Restore the original note before appending its transcript. The preview is saved.");
-                NoteCodec.Validate(original.Document);
-                var normalized = NoteText.NormalizeNewlines(original.Document.Text, original.Document.RichText!);
-                string transcript = review.Text.Replace("\r\n", "\n").Replace('\r', '\n');
-                var note = original.Document with { Text = normalized.Item1 + (normalized.Item1.Length == 0 ? "" : "\n\n") + transcript, RichText = normalized.Item2, Document = "", UpdatedAt = NoteDocument.Now };
-                NoteCodec.Validate(note);
-                var saved = await store.SaveAsync(context.Workspace, original.Digest, note);
-                if (saved.Document.Id != context.NoteId) { audio.Copy(context.Workspace, context.NoteId, saved.Document.Id); ShowProblem("Both versions kept", "The original note changed during insertion. The transcript was appended to a separate copy."); }
-                section = "notes:all"; loading = true; NotesSearch.Text = ""; loading = false;
-                await ShowAsync(saved); await RefreshCoreAsync(library); UpdateLayout();
-                NoteBody.Document.GetText(TextGetOptions.AllowFinalEop, out string native);
-                int end = Math.Max(0, native.Length - 1); NoteBody.Document.Selection.SetRange(end, end);
-                NoteBody.Focus(FocusState.Programmatic); NoteBody.Document.Selection.ScrollIntoView(PointOptions.Start);
-                Changed?.Invoke(this, EventArgs.Empty);
-            }
-            finally { NoteEditorScroll.IsEnabled = true; }
-        });
-    }
-    private async void TranscriptionSettings_Click(object sender, RoutedEventArgs e) => await RunAudioAsync(async () =>
-    {
-        if (transcribing is not null) throw new InvalidOperationException("Pause the current transcription before changing settings.");
-        var old = TranscriptionSettings.Read(); var endpoint = new TextBox { Header = "Audio/transcriptions HTTPS endpoint", Text = old.Endpoint, PlaceholderText = "https://provider.example/v1/audio/transcriptions" };
-        var model = new TextBox { Header = "Model", Text = old.Model }; var key = new PasswordBox { Header = "API key (leave empty to keep the saved key)" };
-        var error = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "Transcription settings", Content = new StackPanel { Spacing = 12, Children = { endpoint, model, key, error } }, PrimaryButtonText = "Save", CloseButtonText = "Cancel" };
-        dialog.PrimaryButtonClick += (_, args) =>
-        {
-            try
-            {
-                var uri = TranscriptionSettings.Address(endpoint.Text); string? credential = key.Password.Length == 0 && old.Endpoint == uri.AbsoluteUri ? old.Credential : null;
-                if (key.Password.Length > 0) credential = new WindowsVault().Seal("transcription:" + uri.AbsoluteUri, key.Password);
-                new TranscriptionSettings(uri.AbsoluteUri, model.Text.Trim(), credential).Save(); key.Password = "";
-            }
-            catch (Exception failure) { error.Text = failure is ArgumentException ? failure.Message : "The settings could not be saved. Check the local configuration directory."; args.Cancel = true; }
-        };
-        await dialog.ShowAsync(); key.Password = "";
+        if (!Showing(context) || !EditableDraft || insertedClips.Contains(clip.Id)) return;
+        var state = NoteTranscription.State(clip);
+        string text = NoteTranscription.ReadPreview(clip);
+        // Older backups contain the saved text without a segment journal. Insert only the text the user reviewed.
+        if (!state.Ready && (state.Total != 0 || !NoteTranscription.HasPreview(clip) || preview.Text != text)) return;
+        await SaveCoreAsync();
+        var saved = await store.AppendTranscriptAsync(context.Workspace, context.NoteId, clip.Id, text);
+        if (Showing(context)) await ShowAsync(saved);
+        Changed?.Invoke(this, EventArgs.Empty);
     });
 }
