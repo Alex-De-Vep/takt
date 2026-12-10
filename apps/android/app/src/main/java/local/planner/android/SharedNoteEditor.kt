@@ -101,8 +101,8 @@ internal fun SharedNoteEditor(draft: NoteDraft, editable: Boolean, beforeBody: @
             factory = { ctx ->
                 EditText(ctx).apply {
                     background = null
-                    val pad = (16 * resources.displayMetrics.density).toInt()
-                    setPadding(pad, pad / 2, pad, pad / 2)
+                    val verticalPadding = (8 * resources.displayMetrics.density).toInt()
+                    setPadding(0, verticalPadding, 0, verticalPadding)
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, NOTE_BODY_SIZE.toFloat())
                     gravity = Gravity.START or Gravity.TOP
                     minLines = 4

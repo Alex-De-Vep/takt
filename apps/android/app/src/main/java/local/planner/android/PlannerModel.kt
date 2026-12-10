@@ -14,6 +14,7 @@ import com.google.gson.JsonPrimitive
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -48,6 +49,7 @@ internal class PlannerModel(application: Application) : AndroidViewModel(applica
     private var nextSync = 0L
     private var failures = 0
     private var draft: TaskDraft? = null
+    private var checklistSync: Job? = null
 
     val library = store.library
     val notes = noteStore.state
@@ -83,9 +85,14 @@ internal class PlannerModel(application: Application) : AndroidViewModel(applica
                 if (cloud.value.firstSyncPending) firstSync() else refresh()
                 library.collect {
                     chat.bind(it.workspace)
-                    if (it.profile == null) {
+                    val latest = library.value
+                    if (latest.profile == null) {
                         draft = null
-                        if (library.value.profile == null && noteDraft != null) closeNote()
+                        if (noteDraft != null) closeNote()
+                    } else {
+                        draft?.takeIf { task -> task.workspace == latest.workspace && task.original != null }?.let { task ->
+                            task.checklist.receive(latest.items(task.id))
+                        }
                     }
                     withContext(Dispatchers.IO) { DeadlineReminders.update(getApplication(), it) }
                 }
@@ -101,7 +108,8 @@ internal class PlannerModel(application: Application) : AndroidViewModel(applica
     fun openDraft(library: Library, task: Entity?, section: String): TaskDraft {
         draft?.let { if (it.workspace == library.workspace && it.editingTaskId == task?.id) return it }
         val location = task?.let(library::location) ?: section.takeUnless { it == "today" || it == "all" } ?: "inbox"
-        return TaskDraft(library.workspace, task, location, task?.focused ?: (section == "today")).also { draft = it }
+        return TaskDraft(library.workspace, task, location, task?.focused ?: (section == "today"),
+            initialItems = task?.let { library.items(it.id) }.orEmpty()).also { draft = it }
     }
 
     fun closeDraft() { draft = null }
@@ -492,8 +500,7 @@ internal class PlannerModel(application: Application) : AndroidViewModel(applica
         draft: TaskDraft, done: (String) -> Unit, proposal: ChatProposal? = null, failed: () -> Unit = {},
         completion: Boolean? = null,
     ) {
-        if (draft.saving || !finishChecklistEdit(draft) || !validText(draft.title, 16_384) || !validText(draft.description, 1_048_576) ||
-            draft.newItems.any { !validText(it, 16_384) }) {
+        if (draft.saving || !validText(draft.title, 16_384) || !validText(draft.description, 1_048_576)) {
             failed()
             return
         }
@@ -503,7 +510,7 @@ internal class PlannerModel(application: Application) : AndroidViewModel(applica
             return
         }
         val original = draft.original
-        val id = original?.id ?: proposal?.id ?: draft.id
+        val id = draft.id
         val fields = mutableMapOf<String, JsonElement>()
         if (original == null) fields["createdAt"] = value(wireTime())
         if (original == null || draft.title != original.text("title").orEmpty()) fields["title"] = value(draft.title.trim())
@@ -516,23 +523,13 @@ internal class PlannerModel(application: Application) : AndroidViewModel(applica
         if (draft.deadline != original?.deadline) fields["deadline"] = draft.deadline?.wire() ?: JsonNull.INSTANCE
         if (draft.focused != (original != null && draft.originalFocus)) fields["focusDay"] = value(FOCUS_MARK.takeIf { draft.focused })
         if (completion != null) fields["completedAt"] = value(wireTime().takeIf { completion })
-        val items = current.items(id)
-        val firstOrder = nextOrder(items)
-        val edits = buildList {
-            if (fields.isNotEmpty()) add(Edit(id, "task", if (original == null) "create" else "update", fields))
-            items.forEach { item ->
-                val title = draft.itemTitles[item.id]
-                if (title != null && title != item.text("title")) {
-                    add(Edit(item.id, item.type, "update", mapOf("title" to value(title))))
-                }
-            }
-            draft.newItems.forEachIndexed { index, text ->
-                add(checklistEdit(id, text.trim(), (firstOrder.toLong() + index).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()))
-            }
+        val taskEdits = if (fields.isEmpty()) emptyList() else {
+            listOf(Edit(id, "task", if (original == null) "create" else "update", fields))
         }
         draft.saving = true
         val labelChanges = draft.labelChanges
-        apply(edits, { done(id) }, failed = { draft.saving = false; failed() }, proposal = proposal, afterEdit = {
+        writeChanges({ done(id) }, failed = { draft.saving = false; failed() }) {
+            persistChecklist(draft, taskEdits, proposal)
             if (labelChanges.isNotEmpty()) {
                 val savedLibrary = library.value
                 check(savedLibrary.workspace == draft.workspace)
@@ -547,7 +544,7 @@ internal class PlannerModel(application: Application) : AndroidViewModel(applica
                     }
                 }
             }
-        })
+        }
     }
 
     fun applyChatProposal(proposal: ChatProposal, done: () -> Unit, failed: () -> Unit) {
@@ -558,11 +555,16 @@ internal class PlannerModel(application: Application) : AndroidViewModel(applica
             failed()
             return
         }
+        if (proposal.checklist.any { !validText(it, 16_384) }) {
+            failed()
+            return
+        }
+        val id = original?.id ?: proposal.id
         val draft = TaskDraft(current.workspace, original, original?.let(current::location) ?: proposal.folderId ?: "inbox",
-            original?.focused ?: false)
+            original?.focused ?: false, id, current.items(id))
         proposal.title?.let { draft.title = it }
         proposal.description?.let { draft.description = it }
-        draft.newItems = proposal.checklist
+        proposal.checklist.forEach { draft.checklist.add(it.trim()) }
         if (original == null || proposal.clearDeadline || proposal.deadline != null) draft.deadline = proposal.deadline
         if (original == null) draft.focused = proposal.focused
         proposal.focusChange?.let { draft.focused = it }
@@ -657,36 +659,47 @@ internal class PlannerModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    fun finishChecklistEdit(draft: TaskDraft): Boolean {
-        val edit = draft.checklistEdit ?: return true
-        if (edit.hasChanges) {
-            val title = edit.text.trim()
-            if (!validText(title, 16_384)) return false
-            when (val target = edit.target) {
-                ChecklistTarget.Add -> draft.newItems = draft.newItems + title
-                is ChecklistTarget.Saved -> draft.itemTitles = draft.itemTitles + (target.id to title)
-                is ChecklistTarget.Draft -> draft.newItems = draft.newItems.mapIndexed { index, previous ->
-                    if (index == target.index) title else previous
-                }
-            }
-        }
-        draft.checklistEdit = null
-        return true
+    fun changeChecklistTitle(draft: TaskDraft, id: String, text: String) {
+        if (validText(text.trim(), 16_384)) editChecklist(draft) { changeTitle(id, text) }
     }
 
-    fun toggleItem(item: Entity) = apply(listOf(Edit(item.id, item.type, "update", mapOf(
-        "isCompleted" to JsonPrimitive(!item.flag("isCompleted")),
-    ))))
+    fun editChecklist(draft: TaskDraft, change: TaskChecklist.() -> Unit) {
+        if (draft.saving) return
+        draft.checklist.change()
+        autosaveChecklist(draft)
+    }
+
+    fun autosaveChecklist(draft: TaskDraft) {
+        if (draft.original == null || draft.saving || !draft.checklist.hasChanges || draft.checklist.isWriting) return
+        writeChanges(syncChanges = ::scheduleChecklistSync) { persistChecklist(draft) }
+    }
+
+    private fun scheduleChecklistSync() {
+        checklistSync?.cancel()
+        checklistSync = viewModelScope.launch {
+            delay(650)
+            refresh()
+        }
+    }
+
+    private suspend fun persistChecklist(draft: TaskDraft, taskEdits: List<Edit> = emptyList(), proposal: ChatProposal? = null) {
+        draft.checklist.flush(taskEdits) { edits ->
+            withContext(Dispatchers.IO) { store.edit(draft.workspace, edits, sync.clockOffset, proposal) }
+            library.value.items(draft.id)
+        }
+    }
+
+    fun deleteTask(draft: TaskDraft, done: () -> Unit) {
+        if (draft.saving || draft.original == null) return
+        draft.saving = true
+        writeChanges(done, failed = { draft.saving = false }) {
+            persistChecklist(draft)
+            withContext(Dispatchers.IO) { store.edit(draft.workspace, listOf(Edit(draft.id, "task", "delete")), sync.clockOffset) }
+        }
+    }
 
     fun remove(entity: Entity, done: () -> Unit = {}) =
         apply(listOf(Edit(entity.id, entity.type, "delete")), done)
-
-    private fun checklistEdit(taskId: String, title: String, order: Int) = Edit(
-        newId(), "checklistItem", "create", mapOf(
-            "taskId" to value(taskId), "title" to value(title),
-            "isCompleted" to JsonPrimitive(false), "sortOrder" to JsonPrimitive(order),
-        ),
-    )
 
     private fun validText(text: String, bytes: Int): Boolean {
         if ('\u0000' !in text && text.toByteArray().size <= bytes &&
@@ -695,22 +708,21 @@ internal class PlannerModel(application: Application) : AndroidViewModel(applica
         return false
     }
 
-    private fun nextOrder(items: List<Entity>) =
-        ((items.maxOfOrNull { it.number("sortOrder") } ?: -1).toLong() + 1).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-
-    private fun apply(
-        edits: List<Edit>, done: () -> Unit = {}, failed: () -> Unit = {}, proposal: ChatProposal? = null,
-        afterEdit: suspend () -> Unit = {},
-    ) {
+    private fun apply(edits: List<Edit>, done: () -> Unit = {}) {
         val workspace = library.value.workspace
+        writeChanges(done) {
+            withContext(Dispatchers.IO) { store.edit(workspace, edits, sync.clockOffset) }
+        }
+    }
+
+    private fun writeChanges(
+        done: () -> Unit = {}, failed: () -> Unit = {}, syncChanges: () -> Unit = ::refresh, write: suspend () -> Unit,
+    ) {
         viewModelScope.launch {
             try {
-                if (edits.isNotEmpty()) withContext(Dispatchers.IO) {
-                    store.edit(workspace, edits, sync.clockOffset, proposal)
-                }
-                afterEdit()
+                write()
                 done()
-                refresh()
+                syncChanges()
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
                 _error.value = if (failure is StaleChatProposal) R.string.chat_proposal_stale else R.string.storage_error
@@ -720,21 +732,12 @@ internal class PlannerModel(application: Application) : AndroidViewModel(applica
     }
 }
 
-internal sealed interface ChecklistTarget {
-    data object Add : ChecklistTarget
-    data class Saved(val id: String) : ChecklistTarget
-    data class Draft(val index: Int) : ChecklistTarget
-}
-
-internal data class ChecklistEdit(val target: ChecklistTarget, val initial: String, val text: String = initial) {
-    val hasChanges get() = text.isNotBlank() && text.trim() != initial.trim()
-}
-
 internal class TaskDraft(
     val workspace: String, original: Entity?, originalLocation: String, originalFocus: Boolean,
+    val id: String = original?.id ?: newId(), initialItems: List<Entity> = emptyList(),
 ) {
     val editingTaskId = original?.id
-    val id = editingTaskId ?: newId()
+    val checklist = TaskChecklist(id, initialItems)
     var original = original
         private set
     var originalLocation = originalLocation
@@ -749,9 +752,6 @@ internal class TaskDraft(
         private set
     var focused by mutableStateOf(originalFocus)
     var deadline by mutableStateOf(original?.deadline)
-    var newItems by mutableStateOf(emptyList<String>())
-    var itemTitles by mutableStateOf(emptyMap<String, String>())
-    var checklistEdit by mutableStateOf<ChecklistEdit?>(null)
     var saving by mutableStateOf(false)
 
     fun moveTo(destination: String, labels: FolderLabelArchive) {
@@ -772,13 +772,11 @@ internal class TaskDraft(
         description = task.text("description").orEmpty()
         focused = task.focused
         deadline = task.deadline
-        newItems = emptyList()
-        itemTitles = emptyMap()
     }
 
     val dirty get() = title != original?.text("title").orEmpty() || description != original?.text("description").orEmpty() ||
         location != originalLocation || focused != originalFocus || deadline != original?.deadline ||
-        newItems.isNotEmpty() || itemTitles.isNotEmpty() || checklistEdit?.hasChanges == true || labelChanges.isNotEmpty()
+        checklist.hasChanges || labelChanges.isNotEmpty()
 }
 
 internal fun Entity.inSection(section: String, library: Library): Boolean = when (section) {

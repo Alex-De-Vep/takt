@@ -40,7 +40,7 @@ internal data class Entity(
     val revision: String = "0",
 ) {
     fun text(key: String): String? = fields[key]?.takeUnless { it.isJsonNull }?.asString
-    fun number(key: String) = fields[key]?.asInt ?: 0
+    val sortOrder: Long get() = fields["sortOrder"]?.asLong ?: 0L
     fun flag(key: String) = fields[key]?.asBoolean ?: false
     val placement: String
         get() {
@@ -118,6 +118,12 @@ internal data class Edit(
 
 internal data class Profile(val origin: String, val email: String, val libraryId: String, val workspace: String)
 
+internal const val MAX_SORT_ORDER = 9_007_199_254_740_991L
+internal val checklistOrder = compareBy(Entity::sortOrder, Entity::id)
+
+internal fun nextOrder(items: List<Entity>) =
+    ((items.maxOfOrNull(Entity::sortOrder) ?: -1L) + 1).coerceAtMost(MAX_SORT_ORDER)
+
 internal data class Library(
     val workspace: String = "",
     val profile: Profile? = null,
@@ -128,11 +134,11 @@ internal data class Library(
 ) {
     private val folderRanks = folderOrder.withIndex().associate { (index, id) -> id to index }
     val folders = entities.filter { it.type == "folder" }
-        .sortedWith(compareBy({ folderRanks[it.id] ?: Int.MAX_VALUE }, { it.number("sortOrder") }, { it.id }))
+        .sortedWith(compareBy({ folderRanks[it.id] ?: Int.MAX_VALUE }, Entity::sortOrder, Entity::id))
     val tasks = entities.filter { it.type == "task" }.sortedByDescending { it.text("createdAt")?.let(Instant::parse) }
     private val folderIds = folders.mapTo(mutableSetOf(), Entity::id)
     private val itemsByTask = entities.filter { it.type == "checklistItem" }
-        .sortedWith(compareBy({ it.number("sortOrder") }, { it.id })).groupBy { it.text("taskId") }
+        .sortedWith(checklistOrder).groupBy { it.text("taskId") }
 
     fun items(taskId: String) = itemsByTask[taskId].orEmpty()
 
