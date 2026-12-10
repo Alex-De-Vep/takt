@@ -22,11 +22,12 @@ public sealed record ChatProvider(string Id, string Name, string Protocol, strin
                 .Select(region => $"https://{region}.maas.qwencloudapi.com/compatible-mode/v1/").ToArray()),
         new("kimi", "Kimi", "openai", ["https://api.moonshot.ai/v1/", "https://api.moonshot.cn/v1/"]),
         new("yandex", "YandexGPT Pro", "openai", ["https://ai.api.cloud.yandex.net/v1/"]),
-        new("giga", "GigaChat", "openai", ["https://api.giga.chat/v1/"]),
+        new("giga", "GigaChat", "openai", [GigaChatHandler.ApiBase.AbsoluteUri]),
         new("copilot", "GitHub Copilot", "openai", ["http://127.0.0.1:43347/v1/"])
     ];
     public static ChatProvider Find(string id) => All.FirstOrDefault(provider => provider.Id == id)
         ?? throw new ArgumentException("Choose a supported AI provider.");
+    public bool RequiresModelProbe => Id is "minimax" or "minimax-plan" or "zai" or "qwen" or "yandex";
     public static readonly string[] GigaEditions = ["GIGACHAT_API_PERS", "GIGACHAT_API_B2B", "GIGACHAT_API_CORP"];
 
     public static void Validate(ChatConnection connection, bool requireModel)

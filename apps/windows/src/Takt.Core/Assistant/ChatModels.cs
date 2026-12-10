@@ -22,7 +22,8 @@ public sealed record ChatMessage([property: JsonRequired] string Id, [property: 
     [property: JsonRequired] string Text, [property: JsonRequired] DateTimeOffset CreatedAt,
     [property: JsonRequired] ChatProposal[] Proposals, ChatContext? Context = null, string[]? Applied = null, string[]? Dismissed = null);
 public sealed record ChatThread([property: JsonRequired] string Id, [property: JsonRequired] string Workspace,
-    [property: JsonRequired] string Title, [property: JsonRequired] DateTimeOffset UpdatedAt, [property: JsonRequired] ChatMessage[] Messages);
+    [property: JsonRequired] string Title, [property: JsonRequired] DateTimeOffset UpdatedAt, [property: JsonRequired] ChatMessage[] Messages,
+    string? FolderPin = null);
 // Credentials deliberately do not belong to connection settings, context, or persisted history.
 public sealed record ChatConnection(string Name, string Address, string Model, bool Tools = true, string Protocol = "openai", string Provider = "custom", string? ProviderOption = null);
 public sealed record ChatReply(string Text, ChatProposal[] Proposals);
@@ -82,7 +83,8 @@ public static class ChatRules
         switch (proposal.Kind)
         {
             case "task":
-                if (proposal.Title is null || eventFields) throw new InvalidDataException("A task proposal requires a title and task fields.");
+                if (eventFields || proposal.Title is null && string.IsNullOrWhiteSpace(proposal.Text) && proposal.Subtasks is not { Length: > 0 })
+                    throw new InvalidDataException("A task proposal requires a title, description or subtask.");
                 break;
             case "taskEdit":
                 if (context?.Task is null || eventFields || proposal.Title is null && proposal.Text is null && !taskFields) throw new InvalidDataException("Task edits require an attached task and changed fields.");
@@ -103,10 +105,20 @@ public static class ChatRules
                 break;
         }
     }
+    public static string CreationTitle(ChatProposal proposal)
+    {
+        if (!string.IsNullOrWhiteSpace(proposal.Title)) return proposal.Title.Trim();
+        string? first = proposal.Text?.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault()
+            ?? proposal.Subtasks?.FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(first)) throw new InvalidDataException("A task needs text.");
+        return string.Concat(first.EnumerateRunes().Take(160).Select(r => r.ToString()));
+    }
+
     public static void Thread(ChatThread thread)
     {
         if (thread is null) throw new InvalidDataException("Missing chat thread.");
         _ = Id(thread.Id); Workspace(thread.Workspace); Text(thread.Title, 1024);
+        if (thread.FolderPin is not (null or "@current")) _ = Id(thread.FolderPin);
         if (thread.Messages is null || thread.Messages.Length > 512) throw new InvalidDataException("Too many chat messages.");
         HashSet<string> messageIds = []; HashSet<string> proposalIds = [];
         foreach (var message in thread.Messages)

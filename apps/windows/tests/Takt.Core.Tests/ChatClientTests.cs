@@ -97,6 +97,48 @@ public sealed class ChatClientTests
         var models = await new ChatClient(http).ModelsAsync(Connection, "fixture-key", default);
         Assert.Equal(new[] { "another-model", "manual-model" }, models); Assert.EndsWith("/v1/models", handler.Uri!.AbsoluteUri);
     }
+    [Theory]
+    [InlineData("openrouter", "/key", """{"data":{"limit_remaining":null}}""")]
+    [InlineData("openai", "/models", """{"data":[]}""")]
+    public async Task NewConnectionVerifiesProviderAccessBeforeSaving(string id, string route, string body)
+    {
+        var provider = ChatProvider.Find(id);
+        var connection = new ChatConnection(id, provider.Addresses[0], "", Provider: id);
+        using var handler = new Handler(_ => new(HttpStatusCode.OK) { Content = new StringContent(body) });
+        using var http = new HttpClient(handler);
+        Assert.Equal(connection, await new ChatClient(http).VerifyAccessAsync(connection, "fixture-key", null, default));
+        Assert.Equal(1, handler.Count);
+        Assert.EndsWith(route, handler.Uri!.AbsolutePath);
+        Assert.Equal("fixture-key", handler.Authorization);
+        Assert.Null(handler.Body);
+    }
+
+    [Fact] public async Task RejectedKeyFailsVerification()
+    {
+        using var handler = new Handler(_ => new(HttpStatusCode.Unauthorized));
+        using var http = new HttpClient(handler);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new ChatClient(http).VerifyAccessAsync(Connection, "fixture-key", null, default));
+    }
+
+    [Theory]
+    [InlineData("qwen", "qwen-plus", "choices", "chat/completions")]
+    [InlineData("minimax", "MiniMax-M3.1-Flash", "content", "messages")]
+    [InlineData("yandex", "gpt://folder/yandexgpt/latest", "choices", "chat/completions")]
+    public async Task ConfiguredProvidersVerifyWithOneBoundedSyntheticMessage(string id, string model, string responseField, string route)
+    {
+        var provider = ChatProvider.Find(id);
+        var connection = new ChatConnection(id, provider.Addresses[0], "", Protocol: provider.Protocol, Provider: id, ProviderOption: id == "yandex" ? "folder" : null);
+        using var handler = new Handler(_ => new(HttpStatusCode.OK) { Content = new StringContent("{\"" + responseField + "\":[{}]}") });
+        using var http = new HttpClient(handler);
+        await new ChatClient(http).VerifyAccessAsync(connection, "fixture-key", id == "yandex" ? null : model, default);
+        Assert.Equal(1, handler.Count);
+        Assert.EndsWith(route, handler.Uri!.AbsolutePath);
+        using var json = JsonDocument.Parse(handler.Body!);
+        Assert.Equal(model, json.RootElement.GetProperty("model").GetString());
+        Assert.Equal(64, json.RootElement.GetProperty("max_tokens").GetInt32());
+        Assert.Equal("Reply OK.", Assert.Single(json.RootElement.GetProperty("messages").EnumerateArray()).GetProperty("content").GetString());
+    }
+
     [Fact] public async Task AnthropicStreamsUseMessagesDialectAndCompletedToolBlocks()
     {
         string input = Arguments("note");
@@ -141,6 +183,26 @@ public sealed class ChatClientTests
     {
         var content = new StreamContent(new ChunkStream(Encoding.UTF8.GetBytes(data), chunk)); content.Headers.ContentType = new("text/event-stream"); return new(HttpStatusCode.OK) { Content = content };
     }
+    [Fact]
+    public async Task FolderAnalysisReadsTheLastBatchAndOnlyFinalReplyCanProposeActions()
+    {
+        var bodies = new List<string>();
+        using var handler = new Handler(req =>
+        {
+            bodies.Add(req.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+            return Sse(Chunk("Digest " + bodies.Count, "stop") + "data: [DONE]\n\n");
+        });
+        using var http = new HttpClient(handler);
+        var result = await new ChatClient(http).CompleteWithFolderAsync(Connection, "fixture-key", History, Context,
+            [new string('x', 24000), "last entry"], default);
+        Assert.Equal(4, bodies.Count);
+        Assert.Contains("last entry", bodies[2]);
+        Assert.Contains("Digest 3", bodies[3]);
+        Assert.All(bodies.Take(3), body => Assert.DoesNotContain("\"tools\"", body));
+        Assert.Contains("\"tools\"", bodies[3]);
+        Assert.Equal("Digest 4", result.Text);
+    }
+
     private sealed class InlineProgress(Action<string> changed) : IProgress<string> { public void Report(string value) => changed(value); }
     private sealed class Handler(Func<HttpRequestMessage, HttpResponseMessage> response) : HttpMessageHandler
     {
