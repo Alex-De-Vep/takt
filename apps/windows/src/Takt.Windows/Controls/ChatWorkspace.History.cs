@@ -1,3 +1,4 @@
+using Takt.Windows.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Takt.Core.Assistant;
@@ -26,14 +27,14 @@ public sealed partial class ChatWorkspace
     private async void NewChat_Click(object sender, RoutedEventArgs e) => await Guard(() => RunHistoryAsync(async (scope, version) =>
     {
         await SaveThreadAsync(); if (!SameHistoryScope(scope, version)) return;
-        thread = NewThread(); proposalResults.Clear(); reviewContexts.Clear(); Prompt.Text = "";
+        ClearAttachment(); thread = NewThread(); proposalResults.Clear(); reviewContexts.Clear(); Prompt.Text = "";
     }));
     private async Task<bool> ConfirmAsync(string title, string message, string primary)
     {
         var dialog = new ContentDialog
         {
-            XamlRoot = XamlRoot, Title = title, Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap }, PrimaryButtonText = primary,
-            CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close
+            XamlRoot = XamlRoot, Title = LabelExtension.Get(title), Content = new TextBlock { Text = LabelExtension.Get(message), TextWrapping = TextWrapping.Wrap }, PrimaryButtonText = LabelExtension.Get(primary),
+            CloseButtonText = LabelExtension.Get("Cancel"), DefaultButton = ContentDialogButton.Close
         };
         activeDialog = dialog;
         try { return await dialog.ShowAsync() == ContentDialogResult.Primary; }
@@ -45,9 +46,9 @@ public sealed partial class ChatWorkspace
         var history = await store.ListAsync(scope); if (!SameHistoryScope(scope, version)) return;
         var list = new ListView { ItemsSource = history, DisplayMemberPath = "Title", SelectionMode = ListViewSelectionMode.Single, MinWidth = 280, MaxHeight = 380 };
         list.SelectedItem = history.FirstOrDefault(t => t.Id == thread?.Id);
-        var clear = new Button { Content = "Clear this library's chat history", HorizontalAlignment = HorizontalAlignment.Left };
+        var clear = new Button { Content = LabelExtension.Get("Clear this library's chat history"), HorizontalAlignment = HorizontalAlignment.Left };
         bool clearRequested = false;
-        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "Conversation history", Content = new StackPanel { Spacing = 12, Children = { list, clear } }, PrimaryButtonText = "Open", SecondaryButtonText = "Delete selected", CloseButtonText = "Close" };
+        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = LabelExtension.Get("Conversation history"), Content = new StackPanel { Spacing = 12, Children = { list, clear } }, PrimaryButtonText = LabelExtension.Get("Open"), SecondaryButtonText = LabelExtension.Get("Delete selected"), CloseButtonText = LabelExtension.Get("Close") };
         clear.Click += (_, _) => { clearRequested = true; dialog.Hide(); };
         activeDialog = dialog; ContentDialogResult choice;
         try { choice = await dialog.ShowAsync(); }
@@ -57,20 +58,20 @@ public sealed partial class ChatWorkspace
         {
             if (!await ConfirmAsync("Clear chat history?", "Remove every conversation in this library from this Windows device? Tasks, notes and events are kept.", "Clear history") || !SameHistoryScope(scope, version)) return;
             await store.ClearAsync(scope); if (workspace != scope || workspaceVersion != version) return;
-            thread = NewThread();
+            ClearAttachment(); thread = NewThread();
         }
         else if (list.SelectedItem is ChatThread selected)
         {
             if (choice == ContentDialogResult.Primary)
             {
                 await SaveThreadAsync(); if (!SameHistoryScope(scope, version)) return;
-                thread = selected;
+                ClearAttachment(); thread = selected;
             }
             else if (choice == ContentDialogResult.Secondary)
             {
                 if (!await ConfirmAsync("Delete this conversation?", "Remove this conversation from this Windows device? Its tasks, notes and events are kept.", "Delete conversation") || !SameHistoryScope(scope, version)) return;
                 await store.DeleteAsync(scope, selected.Id); if (workspace != scope || workspaceVersion != version) return;
-                if (thread?.Id == selected.Id) thread = NewThread();
+                if (thread?.Id == selected.Id) { ClearAttachment(); thread = NewThread(); }
             }
         }
         proposalResults.Clear(); reviewContexts.Clear();

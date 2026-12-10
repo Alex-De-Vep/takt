@@ -1,3 +1,4 @@
+using Takt.Windows.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Takt.Windows.Services;
@@ -51,8 +52,8 @@ public sealed partial class MainWindow
         try { await calendarReminders.UpdateAsync(calendar, library.Workspace); }
         catch (Exception)
         {
-            ErrorBar.Title = "Calendar reminders unavailable";
-            ErrorBar.Message = "Your tasks and notes remain available. Windows could not update the calendar notification schedule.";
+            ErrorBar.Title = LabelExtension.Get("Calendar reminders unavailable");
+            ErrorBar.Message = LabelExtension.Get("Your tasks and notes remain available. Windows could not update the calendar notification schedule.");
             ErrorBar.IsOpen = true;
         }
     }
@@ -69,7 +70,7 @@ public sealed partial class MainWindow
             if (version != scheduledBlocksVersion || scope != library.Workspace || draft?.Id != task.Id) return;
             var events = snapshot.Events.Where(e => e.TaskId == task.Id).OrderBy(e => e.Start).ToList();
             if (events.Count == 0) return;
-            ScheduledBlocks.Children.Add(new TextBlock { Text = "Scheduled time blocks", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            ScheduledBlocks.Children.Add(new TextBlock { Text = LabelExtension.Get("Scheduled time blocks"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
             foreach (var entry in events)
             {
                 string dates = entry.AllDay ? entry.StartDate!.Value.ToString("d") : entry.Start.ToLocalTime().ToString("g") + " – " + entry.End.ToLocalTime().ToString("t");
@@ -92,7 +93,7 @@ public sealed partial class MainWindow
         {
             if (version != scheduledBlocksVersion || scope != library.Workspace || draft?.Id != task.Id) return;
             ScheduledBlocks.Children.Clear(); ScheduledBlocks.Visibility = Visibility.Collapsed;
-            ErrorBar.Title = "Scheduled time unavailable"; ErrorBar.Message = "The task is saved. Its local calendar blocks could not be loaded."; ErrorBar.IsOpen = true;
+            ErrorBar.Title = LabelExtension.Get("Scheduled time unavailable"); ErrorBar.Message = LabelExtension.Get("The task is saved. Its local calendar blocks could not be loaded."); ErrorBar.IsOpen = true;
         }
     }
     private async Task RefreshCalendarContextAsync()
@@ -118,17 +119,6 @@ public sealed partial class MainWindow
         UpdateSidePanelVisibility();
         if (calendarVisible) { calendarContext = null; await RefreshCalendarContextAsync(); }
         AdjustLayout();
-    });
-    private async void PlanTime_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
-    {
-        await SaveEditorAsync();
-        if (showingNotes || draft is not { } task) throw new InvalidOperationException("Select a task before planning time for it.");
-        string scope = library.Workspace;
-        calendarVisible = true; CalendarToggle.IsChecked = true;
-        chatVisible = false; UpdateSidePanelVisibility();
-        await RefreshCalendarContextAsync();
-        if (scope != library.Workspace || !library.Tasks.Any(t => t.Id == task.Id)) throw new InvalidOperationException("The task library changed. Select the task again before planning its time.");
-        await CalendarView.ScheduleTaskAsync(task.Id, task.Text("title") ?? "Task");
     });
     private async Task OpenCalendarTaskAsync(string workspace, string taskId)
     {

@@ -1,3 +1,4 @@
+using Takt.Windows.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Takt.Core.Assistant;
@@ -16,18 +17,18 @@ public sealed partial class MainWindow
         if (!ready || backupBusy) return;
         var details = new TextBlock
         {
-            Text = "Back up the open library, including tasks, notes, recordings, local calendars and chat history. Store the unencrypted archive somewhere private.",
+            Text = LabelExtension.Get("Back up the open library, including tasks, notes, recordings, local calendars and chat history. Store the unencrypted archive somewhere private."),
             TextWrapping = TextWrapping.Wrap
         };
-        var export = new Button { Content = "Export library backup…" };
-        var restore = new Button { Content = "Restore into a separate library…" };
-        var choose = new Button { Content = "Choose library for next launch…" };
+        var export = new Button { Content = LabelExtension.Get("Export library backup…") };
+        var restore = new Button { Content = LabelExtension.Get("Restore into a separate library…") };
+        var choose = new Button { Content = LabelExtension.Get("Choose library for next launch…") };
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot,
-            Title = "Library backup",
+            Title = LabelExtension.Get("Library backup"),
             Content = new StackPanel { Spacing = 12, Children = { details, export, restore, choose } },
-            CloseButtonText = "Close"
+            CloseButtonText = LabelExtension.Get("Close")
         };
         Func<Task>? action = null;
         export.Click += (_, _) => { action = ExportLibraryAsync; dialog.Hide(); };
@@ -92,7 +93,7 @@ public sealed partial class MainWindow
             new LibraryChoice(id, $"Restored {Directory.GetCreationTime(LibraryDirectories.For(id)):g} · {id.ToString("N")[..6]}"))).ToArray();
         var list = new ComboBox
         {
-            Header = "Library to open after restarting Takt",
+            Header = LabelExtension.Get("Library to open after restarting Takt"),
             ItemsSource = options,
             DisplayMemberPath = "Label",
             SelectedItem = options.FirstOrDefault(item => item.Id is { } id && LibraryDirectories.For(id) == LibraryDirectories.Active) ?? options[0],
@@ -101,10 +102,10 @@ public sealed partial class MainWindow
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot,
-            Title = "Choose library",
+            Title = LabelExtension.Get("Choose library"),
             Content = list,
-            PrimaryButtonText = "Select for next launch",
-            CloseButtonText = "Cancel"
+            PrimaryButtonText = LabelExtension.Get("Select for next launch"),
+            CloseButtonText = LabelExtension.Get("Cancel")
         };
         if (await dialog.ShowAsync() == ContentDialogResult.Primary && list.SelectedItem is LibraryChoice choice)
         {
@@ -120,7 +121,7 @@ public sealed partial class MainWindow
             XamlRoot = Root.XamlRoot,
             Title = title,
             Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
-            CloseButtonText = "Done"
+            CloseButtonText = LabelExtension.Get("Done")
         }.ShowAsync();
     }
 }

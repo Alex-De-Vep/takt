@@ -1,3 +1,4 @@
+using Takt.Windows.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Takt.Core.Models;
@@ -31,10 +32,10 @@ public sealed partial class MainWindow
 
             var draftStore = new SupportDraft(profile.Workspace);
             var pending = draftStore.Read();
-            var subject = new TextBox { Header = "Subject (optional)", MaxLength = 240, Text = pending?.Subject ?? "" };
+            var subject = new TextBox { Header = LabelExtension.Get("Subject (optional)"), MaxLength = 240, Text = pending?.Subject ?? "" };
             var message = new TextBox
             {
-                Header = "How can we help?",
+                Header = LabelExtension.Get("How can we help?"),
                 Text = pending?.Message ?? "",
                 AcceptsReturn = true,
                 TextWrapping = TextWrapping.Wrap,
@@ -42,15 +43,15 @@ public sealed partial class MainWindow
                 MinHeight = 120,
                 MaxHeight = 260
             };
-            var replyEmail = new TextBox { Header = "Reply email (optional)", PlaceholderText = profile.Email, Text = pending?.ReplyEmail ?? "", MaxLength = 254 };
+            var replyEmail = new TextBox { Header = LabelExtension.Get("Reply email (optional)"), PlaceholderText = profile.Email, Text = pending?.ReplyEmail ?? "", MaxLength = 254 };
             var notice = new TextBlock
             {
-                Text = "Your request includes the Takt version, Windows version and the current time on your device with its UTC offset.",
+                Text = LabelExtension.Get("Your request includes the Takt version, Windows version and the current time on your device with its UTC offset."),
                 TextWrapping = TextWrapping.Wrap
             };
             var retry = new TextBlock
             {
-                Text = "A pending request was restored. Send it unchanged to recover the same receipt. Editing its details starts a new request.",
+                Text = LabelExtension.Get("A pending request was restored. Send it unchanged to recover the same receipt. Editing its details starts a new request."),
                 TextWrapping = TextWrapping.Wrap,
                 Visibility = pending is null ? Visibility.Collapsed : Visibility.Visible
             };
@@ -59,10 +60,10 @@ public sealed partial class MainWindow
             var dialog = new ContentDialog
             {
                 XamlRoot = Root.XamlRoot,
-                Title = "Contact Takt support",
+                Title = LabelExtension.Get("Contact Takt support"),
                 Content = new ScrollViewer { Content = fields, MaxHeight = 560 },
-                PrimaryButtonText = "Send request",
-                CloseButtonText = "Cancel",
+                PrimaryButtonText = LabelExtension.Get("Send request"),
+                CloseButtonText = LabelExtension.Get("Cancel"),
                 DefaultButton = ContentDialogButton.Close
             };
             SupportReceipt? receipt = null;
@@ -109,20 +110,20 @@ public sealed partial class MainWindow
                 : "The server accepted your request. The local draft could not be cleared. Sending it unchanged returns this same code.",
             TextWrapping = TextWrapping.Wrap
         };
-        var copy = new Button { Content = "Copy code" };
+        var copy = new Button { Content = LabelExtension.Get("Copy code") };
         copy.Click += (_, _) =>
         {
             var data = new DataPackage();
             data.SetText(receipt.Code);
             Clipboard.SetContent(data);
-            copy.Content = "Code copied";
+            copy.Content = LabelExtension.Get("Code copied");
         };
         await new ContentDialog
         {
             XamlRoot = Root.XamlRoot,
-            Title = "Request received",
+            Title = LabelExtension.Get("Request received"),
             Content = new StackPanel { Spacing = 12, Children = { status, code, copy } },
-            CloseButtonText = "Done"
+            CloseButtonText = LabelExtension.Get("Done")
         }.ShowAsync();
     }
 }

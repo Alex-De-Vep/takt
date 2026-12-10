@@ -1,3 +1,4 @@
+using Takt.Windows.Localization;
 using Takt.Core.Assistant;
 using Takt.Windows.Services;
 
@@ -6,6 +7,7 @@ namespace Takt.Windows.Controls;
 public sealed partial class ChatWorkspace
 {
     private readonly ChatGptOAuth chatGpt = new();
+    private readonly SemaphoreSlim chatGptRefresh = new(1, 1);
 
     private static string ChatGptHostId()
     {
@@ -28,22 +30,28 @@ public sealed partial class ChatWorkspace
     {
         if (saved.Connection.Provider != "chatgpt") return saved.Key();
 
-        // The picker holds its original item until the next settings refresh.
-        // Read the latest credential record after a successful token rotation.
-        saved = settings.Connections.FirstOrDefault(item => item.Id == saved.Id && item.Connection.Provider == "chatgpt")
-            ?? throw new ReviewFailure("This ChatGPT connection was removed.");
-        var credential = saved.ChatGpt();
-        if (credential.Expires > DateTimeOffset.UtcNow.AddSeconds(60)) return credential.AccessToken;
-        cancellation.ThrowIfCancellationRequested();
-        // Finish a bounded token rotation and commit it even if the chat generation is stopped.
-        ChatGptCredential updated;
-        try { updated = await chatGpt.RefreshAsync(credential, CancellationToken.None); }
-        catch (InvalidOperationException error) { throw new ReviewFailure(error.Message); }
-        var replacement = saved.WithChatGpt(updated);
-        var next = settings with { Connections = settings.Connections.Select(item => item.Id == saved.Id ? replacement : item).ToArray() };
-        next.Save(directory);
-        settings = next;
-        cancellation.ThrowIfCancellationRequested();
-        return updated.AccessToken;
+        await chatGptRefresh.WaitAsync(cancellation);
+        try
+        {
+            SavedChatConnection Latest() => settings.Connections.FirstOrDefault(item => item.Id == saved.Id && item.Connection.Provider == "chatgpt")
+                ?? throw new ReviewFailure("This ChatGPT connection was removed.");
+            var original = Latest();
+            var credential = original.ChatGpt();
+            if (credential.Expires > DateTimeOffset.UtcNow.AddSeconds(60)) return credential.AccessToken;
+            cancellation.ThrowIfCancellationRequested();
+            // Catalog loading and chat can share a token. Commit a started rotation even if the view closes.
+            ChatGptCredential updated;
+            try { updated = await chatGpt.RefreshAsync(credential, CancellationToken.None); }
+            catch (InvalidOperationException error) { throw new ReviewFailure(error.Message); }
+            var current = Latest();
+            if (current.ProtectedKey != original.ProtectedKey) throw new ReviewFailure("The connection changed. Try again.");
+            var replacement = current.WithChatGpt(updated);
+            var next = settings with { Connections = settings.Connections.Select(item => item.Id == saved.Id ? replacement : item).ToArray() };
+            next.Save(directory);
+            settings = next;
+            cancellation.ThrowIfCancellationRequested();
+            return updated.AccessToken;
+        }
+        finally { chatGptRefresh.Release(); }
     }
 }
