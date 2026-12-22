@@ -1,0 +1,41 @@
+.takt-welcome {
+    background-image: linear-gradient(135deg, alpha(#625ad0, 0.15), @window_bg_color 75%);
+}
+
+.takt-welcome .welcome-title {
+    font-size: 32px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+}
+
+.takt-welcome .welcome-card {
+    background-color: @card_bg_color;
+    border: 1px solid alpha(@window_fg_color, 0.08);
+    border-radius: 18px;
+    padding: 14px 16px;
+}
+
+.takt-welcome .welcome-feature-icon {
+    min-width: 44px;
+    min-height: 44px;
+    border-radius: 12px;
+}
+
+.takt-welcome .welcome-feature-icon.tasks { color: #8251d7; background-color: alpha(#8251d7, 0.15); }
+.takt-welcome .welcome-feature-icon.notes { color: #389878; background-color: alpha(#5ccca7, 0.17); }
+.takt-welcome .welcome-feature-icon.calendar { color: #357dd9; background-color: alpha(#357dd9, 0.14); }
+.takt-welcome .welcome-feature-icon.assistant { color: #a44fbb; background-image: linear-gradient(135deg, alpha(#435cff, 0.17), alpha(#e74588, 0.17)); }
+
+.takt-welcome button.takt-primary,
+.takt-account button.takt-primary {
+    background-color: #7650b5;
+    color: white;
+}
+
+.takt-welcome button.takt-primary:hover,
+.takt-account button.takt-primary:hover { background-color: #6841a8; }
+.takt-account button.takt-primary:disabled { background-color: alpha(#7650b5, 0.30); color: alpha(@window_fg_color, 0.50); }
+
+.takt-account entry {
+    min-height: 36px;
+}

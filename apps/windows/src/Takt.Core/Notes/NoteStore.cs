@@ -46,7 +46,15 @@ public sealed class NoteStore(string path, bool pooling = true) : IDisposable
         NoteCodec.Validate(note);
         note = note with { Id = Guid.Parse(note.Id).ToString("D") };
         using var tx = db.BeginTransaction(); var old = await Read(workspace, note.Id, tx);
-        if (old?.Document.PreviewOnly == true) throw new InvalidOperationException("This note is available for viewing only.");
+        if (old?.Document is { PreviewOnly: true } preview)
+        {
+            // Linux can pin, move or trash previews without rewriting the original content.
+            if (note.Title != preview.Title || note.Text != preview.Text || note.Document != preview.Document ||
+                note.RichText?.Version != preview.RichText?.Version ||
+                preview.RichText is { } rich && !rich.Spans.SequenceEqual(note.RichText!.Spans))
+                throw new InvalidOperationException("This note is available for viewing only.");
+            note = preview with { Pinned = note.Pinned, Folder = note.Folder, DeletedAt = note.DeletedAt, UpdatedAt = note.UpdatedAt };
+        }
         if (old is not null && (old.Document.IsPurged || old.Document.Expired(NoteDocument.Now))) throw new InvalidOperationException("This note was permanently removed. Recover your draft as a new note.");
         bool conflict = old?.Digest != expectedDigest;
         var next = conflict ? note.Copy() : note;
@@ -108,7 +116,7 @@ public sealed class NoteStore(string path, bool pooling = true) : IDisposable
         using var tx = db.BeginTransaction();
         foreach (var document in documents.Where(note => !note.IsPurged && !note.Expired(NoteDocument.Now)))
         {
-            var note = document with { Id = CanonicalId(document.Id) };
+            var note = NoteCodec.NormalizeStored(document) with { Id = CanonicalId(document.Id) };
             var bytes = NoteCodec.Encode(note);
             await Write("local", new(note, NoteCodec.Digest(bytes), null), bytes, tx);
         }
@@ -159,7 +167,7 @@ public sealed class NoteStore(string path, bool pooling = true) : IDisposable
     public Task AcknowledgeAsync(string workspace, PendingNote sent) => Locked(async () =>
     {
         if (NoteCodec.Digest(sent.Bytes) != sent.Digest) throw new InvalidDataException("The uploaded note bytes no longer match their digest.");
-        string id = CanonicalId(sent.Id); _ = NoteCodec.Decode(sent.Bytes, id);
+        string id = CanonicalId(sent.Id); _ = NoteCodec.Decode(sent.Bytes, id, allowPreview: true);
         using var tx = db.BeginTransaction(); var current = await Read(workspace, id, tx);
         if (current is not null && current.Revision == sent.Revision)
             await Execute("UPDATE notes SET revision=$r WHERE workspace=$w AND id=$i", tx, ("$r", sent.Digest), ("$w", workspace), ("$i", id));

@@ -22,11 +22,30 @@ public sealed class NoteValidationTests : IAsyncLifetime
 
     [Theory]
     [InlineData("id")] [InlineData("folder")] [InlineData("title")] [InlineData("text")] [InlineData("document")]
-    [InlineData("pinned")] [InlineData("createdAt")] [InlineData("updatedAt")] [InlineData("richText")]
+    [InlineData("pinned")] [InlineData("createdAt")] [InlineData("updatedAt")]
     public void MissingRequiredDocumentFieldsCannotBecomeDefaultValues(string field)
     {
         var note = Note(); var json = JsonNode.Parse(NoteCodec.Encode(note))!.AsObject(); json.Remove(field);
         Assert.Throws<InvalidDataException>(() => NoteCodec.Decode(Encoding.UTF8.GetBytes(json.ToJsonString()), note.Id));
+    }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LegacyPlainNotesAndDeletionMarkersCanOmitRichText(bool purged)
+    {
+        var note = purged ? Note().WithoutContent() : Note();
+        var json = JsonNode.Parse(NoteCodec.Encode(note))!.AsObject();
+        json.Remove("richText");
+        var decoded = NoteCodec.Decode(Encoding.UTF8.GetBytes(json.ToJsonString()), note.Id);
+        Assert.Equal(purged, decoded.IsPurged);
+        Assert.Equal(note.Text, decoded.Text);
+        Assert.Empty(decoded.RichText!.Spans);
+    }
+    [Fact] public void LegacyRichTextMustBeBase64AndCannotSurvivePurging()
+    {
+        var note = Note() with { RichText = null, Document = "bad!" };
+        Assert.Throws<InvalidDataException>(() => NoteCodec.Encode(note));
+        Assert.Throws<InvalidDataException>(() => NoteCodec.Encode(note.WithoutContent() with { RichText = null, Document = "b3BhcXVl" }));
     }
     [Fact] public void MissingFormattingStartDoesNotSilentlyMoveAStyledRangeToZero()
     {
@@ -60,6 +79,33 @@ public sealed class NoteValidationTests : IAsyncLifetime
     [InlineData("https://example.com/quoted\"path")] [InlineData("https://example.com/space path")]
     [InlineData("https://example.com\\path")] [InlineData("https://example.com/<tag>")]
     public void HyperlinksDoNotContainUnescapedNativeFieldSyntax(string address) => Assert.False(SharedNoteText.ValidLink(address));
+    [Theory]
+    [InlineData("mailto:author@example.test")]
+    [InlineData("mailto:?subject=Test")]
+    public void OrdinaryMailtoLinksRemainEditableAndActive(string address)
+    {
+        var note = Note("Mail") with { RichText = new(1, [new(0, 4, Link: address)]) };
+        var decoded = NoteCodec.Decode(NoteCodec.Encode(note), note.Id);
+        Assert.False(decoded.IsBodyReadOnly);
+        Assert.Equal(address, Assert.Single(decoded.RichText!.ForDisplay().Spans).Link);
+    }
+    [Theory]
+    [InlineData("javascript:alert(\"x\")")]
+    [InlineData("file:///private/My File")]
+    [InlineData("https://example.com/\npath")]
+    [InlineData("https://example.com\\path")]
+    public void ImportedHyperlinksKeepTheirAddressAsDataWithoutRenderingIt(string address)
+    {
+        var note = Note("😀");
+        var json = JsonNode.Parse(NoteCodec.Encode(note))!;
+        json["richText"]!["spans"] = Wire.Value(new[] { new NoteSpan(0, 2, Link: address) }).Deserialize<JsonNode>();
+        var decoded = NoteCodec.Decode(Encoding.UTF8.GetBytes(json.ToJsonString()), note.Id);
+        Assert.True(decoded.IsBodyReadOnly);
+        var formatting = Assert.IsType<SharedNoteText>(decoded.RichText);
+        Assert.Equal(address, Assert.Single(formatting.Spans).Link);
+        Assert.Null(Assert.Single(formatting.ForDisplay().Spans).Link);
+        Assert.Throws<InvalidDataException>(() => formatting.Validate(note.Text));
+    }
     [Fact] public async Task SaveAndFindUseTheSameUuidIdentityRegardlessOfLetterCase()
     {
         var note = Note() with { Id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" };

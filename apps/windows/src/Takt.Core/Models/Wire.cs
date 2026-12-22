@@ -82,7 +82,7 @@ public sealed record Problem(string Code, long? RetryAfterSeconds = null);
 public sealed record MutationResult(string? OperationId, string Status, Entity? Entity, Problem? Error);
 public sealed record MutationResults(List<MutationResult> Results);
 public sealed record Config(int ProtocolVersion, DateTimeOffset ServerTime, Capabilities? Limits);
-public sealed record Capabilities(int MaxBatchOperations = 100, int MaxRequestBytes = 4194304, int? RefreshOperationVersion = null, int? MaxNoteBytes = null, int? MaxNoteFormatVersion = null, int? NoteEventsVersion = null, int? TaskEventsVersion = null);
+public sealed record Capabilities(int MaxBatchOperations = 100, int MaxRequestBytes = 4194304, int? RefreshOperationVersion = null, int? MaxNoteBytes = null, int? MaxNoteFormatVersion = null, int? NoteEventsVersion = null, int? TaskEventsVersion = null, int? FolderLabelsVersion = null);
 public sealed record Tokens(string AccessToken, string RefreshToken, int ExpiresIn);
 public sealed record Account(string Email, string LibraryId);
 public sealed record Queued(Mutation Mutation, string? Error);

@@ -8,3 +8,4 @@ Icon=io.github.alex_de_vep.Takt
 Categories=Office;ProjectManagement;
 Terminal=false
 StartupNotify=true
+StartupWMClass=io.github.alex_de_vep.Takt

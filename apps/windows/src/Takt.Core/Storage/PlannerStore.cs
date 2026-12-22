@@ -37,31 +37,59 @@ public sealed partial class PlannerStore(string path, bool pooling = true) : IDi
     public Task<Connection?> ConnectionAsync() => Locked(async () => Deserialize<Connection>(await Setting("connection")));
     public Task<string?> CursorAsync(string workspace) => Locked(() => Setting("cursor:" + workspace));
     public Task SaveConnectionAsync(Connection connection) => Locked(async () => { await Set("connection", Serialize(connection)); return true; });
-    public Task ActivateAsync(Connection connection, Snapshot snapshot) => Locked(async () =>
+    public Task ActivateAsync(Connection connection, Snapshot snapshot, IReadOnlyList<Edit>? localCopies = null, long clockOffset = 0) => Locked(async () =>
     {
         using var tx = db.BeginTransaction();
+        if (localCopies is { Count: > 0 } && (await Setting("active", tx) ?? "local") != "local")
+            throw new InvalidOperationException("The active account changed. Sign in again to copy local tasks.");
         await Set("connection", Serialize(connection), tx);
         await Set("active", connection.Profile.Workspace, tx);
         await Replace(snapshot, connection.Profile.Workspace, tx);
+        if (localCopies is { Count: > 0 })
+        {
+            var cloud = await ReadCoreAsync(tx);
+            await ApplyEditsAsync(cloud.Workspace, MissingLocalTasks(cloud, localCopies), clockOffset, tx);
+        }
         tx.Commit(); return true;
     });
+    private static List<Edit> MissingLocalTasks(Library cloud, IReadOnlyList<Edit> localCopies)
+    {
+        var known = cloud.Entities.Select(entity => entity.Id).Concat(cloud.Queue.Select(edit => edit.Mutation.EntityId)).ToHashSet();
+        var available = cloud.Live.ToDictionary(entity => entity.Id, entity => entity.Type);
+        var missing = new List<Edit>();
+        foreach (var original in localCopies)
+        {
+            if (!known.Add(original.Id)) continue;
+            var edit = original;
+            if (edit.Type == "checklistItem" && available.GetValueOrDefault(edit.Fields!["taskId"].GetString() ?? "") != "task") continue;
+            if (edit.Type == "task" && edit.Fields!.TryGetValue("placement", out var placement) &&
+                placement.TryGetProperty("folderId", out var folder) && available.GetValueOrDefault(folder.GetString() ?? "") != "folder")
+            {
+                var fields = new Dictionary<string, JsonElement>(edit.Fields) { ["placement"] = TaskRules.Placement("inbox") };
+                edit = edit with { Fields = fields };
+            }
+            missing.Add(edit);
+            available.Add(edit.Id, edit.Type);
+        }
+        return missing;
+    }
     public Task UseLocalAsync() => Locked(async () =>
     {
         using var tx = db.BeginTransaction();
         await Execute("DELETE FROM settings WHERE key IN ('connection','active');", tx);
         tx.Commit(); return true;
     });
-    public Task<Library> ReadAsync() => Locked(ReadCoreAsync);
-    private async Task<Library> ReadCoreAsync()
+    public Task<Library> ReadAsync() => Locked(() => ReadCoreAsync());
+    private async Task<Library> ReadCoreAsync(SqliteTransaction? tx = null)
     {
-        var connection = Deserialize<Connection>(await Setting("connection"));
-        var workspace = await Setting("active") ?? "local";
+        var connection = Deserialize<Connection>(await Setting("connection", tx));
+        var workspace = await Setting("active", tx) ?? "local";
         var profile = connection?.Profile.Workspace == workspace ? connection.Profile : null;
         var entities = new Dictionary<string, Entity>();
-        using (var command = Command("SELECT body FROM entities WHERE workspace=$w", null, ("$w", workspace)))
+        using (var command = Command("SELECT body FROM entities WHERE workspace=$w", tx, ("$w", workspace)))
         using (var reader = await command.ExecuteReaderAsync())
             while (await reader.ReadAsync()) { var e = Deserialize<Entity>(reader.GetString(0))!; entities[e.Id] = e; }
-        var queue = await Queue(workspace);
+        var queue = await Queue(workspace, tx);
         foreach (var pending in queue)
         {
             entities.TryGetValue(pending.Mutation.EntityId, out var original);
@@ -74,6 +102,11 @@ public sealed partial class PlannerStore(string path, bool pooling = true) : IDi
     private async Task<bool> EditCoreAsync(string workspace, IReadOnlyList<Edit> edits, long clockOffset)
     {
         using var tx = db.BeginTransaction();
+        await ApplyEditsAsync(workspace, edits, clockOffset, tx);
+        tx.Commit(); return true;
+    }
+    private async Task ApplyEditsAsync(string workspace, IReadOnlyList<Edit> edits, long clockOffset, SqliteTransaction tx)
+    {
         var active = await Setting("active", tx) ?? "local";
         if (active != workspace) throw new InvalidOperationException("The active account changed. Reopen the task.");
         var connection = Deserialize<Connection>(await Setting("connection", tx));
@@ -100,7 +133,6 @@ public sealed partial class PlannerStore(string path, bool pooling = true) : IDi
                 ("$w", workspace), ("$i", id), ("$b", Serialize(mutation)));
         }
         if (clock is not null) await Set("clock:" + workspace, Serialize(clock), tx);
-        tx.Commit(); return true;
     }
     public Task<List<Mutation>> BatchAsync(string workspace) => Locked(async () => (await Queue(workspace))
         .Where(q => q.Error is null).Select(q => q.Mutation).ToList());
@@ -149,10 +181,10 @@ public sealed partial class PlannerStore(string path, bool pooling = true) : IDi
     private Task Save(string workspace, Entity e, SqliteTransaction tx) => Execute(
         "INSERT INTO entities(workspace,id,body) VALUES($w,$i,$b) ON CONFLICT(workspace,id) DO UPDATE SET body=excluded.body", tx,
         ("$w", workspace), ("$i", e.Id), ("$b", Serialize(e)));
-    private async Task<List<Queued>> Queue(string workspace)
+    private async Task<List<Queued>> Queue(string workspace, SqliteTransaction? tx = null)
     {
         List<Queued> result = [];
-        using var command = Command("SELECT body,error FROM outbox WHERE workspace=$w ORDER BY sequence", null, ("$w", workspace));
+        using var command = Command("SELECT body,error FROM outbox WHERE workspace=$w ORDER BY sequence", tx, ("$w", workspace));
         using var reader = await command.ExecuteReaderAsync();
         while (await reader.ReadAsync()) result.Add(new(Deserialize<Mutation>(reader.GetString(0))!, reader.IsDBNull(1) ? null : reader.GetString(1)));
         return result;

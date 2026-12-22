@@ -28,7 +28,7 @@ public sealed record NoteBackup(int FormatVersion, string CreatedAt, List<NoteDo
         {
             NoteCodec.ValidateStored(original); if (original.IsPurged || original.Expired(NoteDocument.Now)) continue;
             string folder = original.FolderId() is { } id && library.Folders.Any(f => f.Id == id) ? NoteDocument.FolderKey(id) : "inbox";
-            notes.Add(original with { Folder = folder });
+            notes.Add(NoteCodec.NormalizeStored(original) with { Folder = folder });
         }
         return notes;
     }

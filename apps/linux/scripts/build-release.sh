@@ -40,7 +40,7 @@ chmod 755 "$app/takt"
 
 ln -s ../lib/takt/takt "$package/usr/bin/takt"
 install -m 644 "$here/../packaging/$app_id.desktop" "$package/usr/share/applications/$app_id.desktop"
-install -m 644 "$repo/apps/macos/Planner/Assets.xcassets/AppIcon.appiconset/icon_256x256@1x.png" \
+install -m 644 "$app/lib/icons/$app_id.png" \
     "$package/usr/share/icons/hicolor/256x256/apps/$app_id.png"
 
 cat > "$package/DEBIAN/control" <<EOF
@@ -50,9 +50,9 @@ Architecture: $arch
 Maintainer: Takt contributors
 Section: office
 Priority: optional
-Depends: libgtk-4-1 (>= 4.14), libadwaita-1-0 (>= 1.5), libicu74 | libicu76 | libicu78, libssl3t64 | libssl3, libgssapi-krb5-2, zlib1g, libstdc++6
-Description: Takt local task planner for Linux
- Preview client with native GTK controls and a local task library.
+Depends: libgtk-4-1 (>= 4.14), libadwaita-1-0 (>= 1.5), libsecret-1-0, libicu74 | libicu76 | libicu78, libssl3t64 | libssl3, libgssapi-krb5-2, zlib1g, libstdc++6
+Description: Takt task and note planner for Linux
+ GTK planner with folders, task checklists, deadlines, rich notes and JSON backups.
 EOF
 
 dpkg-deb --root-owner-group --build "$package" "$stage/$name.deb"

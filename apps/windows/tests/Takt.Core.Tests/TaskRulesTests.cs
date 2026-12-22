@@ -107,11 +107,13 @@ public sealed class TaskRulesTests
     }
     [Fact] public void MutationBatchHonorsCountAndEncodedByteLimits()
     {
-        var fields = new Dictionary<string, FieldChange> { ["description"] = new(Wire.Value(new string('я', 900)), new(1, 0, Wire.Id(), Wire.Id())) };
+        // One escaped Unicode description fits in 4096 bytes, but two do not.
+        var fields = new Dictionary<string, FieldChange> { ["description"] = new(Wire.Value(new string('я', 450)), new(1, 0, Wire.Id(), Wire.Id())) };
         var queue = Enumerable.Range(0, 20).Select(_ => new Mutation(Wire.Id(), LibraryId, Wire.Id(), TaskId, "task", "update", fields)).ToList();
         var batch = SyncValidation.Batch(queue, new(3, 4194304)); Assert.Equal(3, batch.Count);
         batch = SyncValidation.Batch(queue, new(100, 4096));
-        Assert.True(batch.Count < queue.Count); Assert.True(JsonSerializer.SerializeToUtf8Bytes(new { mutations = batch }, Wire.Json).Length <= 4096);
+        Assert.Single(batch);
+        Assert.True(JsonSerializer.SerializeToUtf8Bytes(new { mutations = batch }, Wire.Json).Length <= 4096);
     }
     [Fact] public void BackupContainsNoCredentialsAndRemapsParentIdentifiers()
     {

@@ -1,0 +1,88 @@
+.takt-list-header > windowhandle > box {
+    padding-left: 1px;
+}
+
+.takt-list-header button.takt-new-entry {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 4px 6px;
+    -gtk-icon-size: 28px;
+    border-radius: 12px;
+    color: white;
+    background-color: #7650b5;
+}
+
+.takt-notes .takt-list-header button.takt-new-entry {
+    background-color: #28775d;
+}
+
+.takt-list-header button.takt-new-entry:hover {
+    background-image: linear-gradient(alpha(white, 0.12), alpha(white, 0.12));
+}
+
+.takt-list-header button.takt-new-entry:active {
+    background-image: linear-gradient(alpha(black, 0.16), alpha(black, 0.16));
+}
+
+.takt-list-header button.takt-new-entry:disabled {
+    opacity: 0.45;
+}
+
+.takt-today-active image {
+    color: #f5c241;
+}
+
+.takt-completed image {
+    color: #62c98e;
+}
+
+.takt-card-labels > flowboxchild {
+    padding: 0;
+}
+
+.takt-label-chip {
+    background-color: alpha(@window_fg_color, 0.08);
+    border-radius: 999px;
+    padding: 2px 6px;
+}
+
+.takt-date-chip, .takt-row-labels > label {
+    background-color: alpha(currentColor, 0.10);
+    border: 1px solid alpha(currentColor, 0.30);
+    border-radius: 999px;
+    padding: 1px 6px;
+}
+
+.takt-row-labels > .takt-colored-label {
+    color: white;
+    border-color: alpha(black, 0.32);
+    text-shadow: 0 1px 2px alpha(black, 0.85);
+}
+
+.takt-completed-panel {
+    background-color: @card_bg_color;
+    border: 1px solid alpha(@window_fg_color, 0.12);
+    border-radius: 12px;
+    padding: 4px 6px 6px;
+}
+
+.takt-completed-panel .boxed-list {
+    background: transparent;
+    box-shadow: none;
+}
+
+entry:not(.flat), .takt-text-field {
+    background-color: @view_bg_color;
+    color: @view_fg_color;
+    border: 1px solid alpha(@view_fg_color, 0.30);
+    border-radius: 8px;
+}
+
+entry:not(.flat):focus-within, .takt-text-field:focus-within {
+    border-color: @accent_color;
+    box-shadow: inset 0 0 0 1px @accent_color;
+}
+
+.takt-text-field textview, .takt-text-field textview > text {
+    background-color: transparent;
+}
