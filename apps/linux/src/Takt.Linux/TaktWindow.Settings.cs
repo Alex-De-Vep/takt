@@ -95,8 +95,14 @@ internal sealed partial class TaktWindow
 
     private async Task CheckSettingsAsync()
     {
-        OpenSettings();
-        await Task.Delay(180);
+        await Task.Delay(150);
+        if (sidebarActions.GetLastChild() is not Gtk.Button { IconName: "emblem-system-symbolic" } gear ||
+            gear.GetPrevSibling() != folderLabelManager ||
+            folderLabelManager.GetPrevSibling() is not Gtk.Button { IconName: "folder-new-symbolic" } ||
+            !gear.TranslateCoordinates(sidebarHeader, gear.GetWidth(), 0, out double right, out _) ||
+            Math.Abs(sidebarHeader.GetWidth() - right) > 24 || !gear.Activate())
+            throw new InvalidOperationException("The sidebar actions should be New Folder, Labels and Settings, aligned right.");
+        await Task.Delay(350);
         if (window.GetVisibleDialog() is not Adw.PreferencesDialog { Title: "Настройки" } settings || !settings.Close())
             throw new InvalidOperationException("The settings dialog did not open and close.");
         await Task.Delay(180);

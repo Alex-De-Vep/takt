@@ -102,6 +102,7 @@ internal sealed partial class TaktWindow
         emptyState.Title = hasCompleted ? "Активных задач нет" : "Задач пока нет";
         emptyState.Description = hasCompleted
             ? reveal ? "Создайте новую задачу." : "Откройте выполненные задачи или создайте новую."
+            : labelFilter is not null ? "Сбросьте фильтр по ярлыку или измените запрос поиска."
             : "Создайте задачу или измените запрос поиска.";
     }
 }

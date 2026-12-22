@@ -5,130 +5,144 @@ internal sealed partial class TaktWindow
     private readonly Gtk.Box checklistItems = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
     private readonly Gtk.Expander checklist = Gtk.Expander.New("Подзадачи");
 
+    private readonly Gtk.Button addChecklistItem = Gtk.Button.NewFromIconName("list-add-symbolic");
+    private readonly Dictionary<string, (Gtk.Box Row, Gtk.TextView Title, Gtk.CheckButton Completed)> checklistRows = [];
+    private (string Workspace, string? TaskId) checklistOwner;
+    private bool loadingChecklist;
+
+    private Gtk.Button CreateChecklistButton()
+    {
+        var button = Gtk.Button.NewFromIconName("takt-add-subtask-symbolic");
+        button.TooltipText = "Добавить подзадачу";
+        button.OnClicked += (_, _) => AddChecklistItem();
+        return button;
+    }
+
     private Gtk.Widget CreateChecklist()
     {
         var content = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
-        var items = Scroll(checklistItems);
-        items.SetPropagateNaturalHeight(true);
-        items.SetMaxContentHeight(135);
-        content.Append(items);
-        var add = Gtk.Button.NewWithLabel("Добавить подзадачу…");
-        add.OnClicked += (_, _) => EditChecklistItem(null);
-        content.Append(add);
+        content.Append(checklistItems);
+        addChecklistItem.Halign = Gtk.Align.Start;
+        addChecklistItem.TooltipText = "Добавить подзадачу";
+        addChecklistItem.OnClicked += (_, _) => AddChecklistItem();
+        content.Append(addChecklistItem);
         checklist.SetChild(content);
         return checklist;
     }
 
+    private void AddChecklistItem()
+    {
+        if (CurrentTask is not { } task) return;
+        try
+        {
+            int order = checked(library.Items(task.Id).Select(item => item.Number("sortOrder")).DefaultIfEmpty(-1).Max() + 1);
+            var item = TaskRules.CreateItem(task.Id, "Новая подзадача", order);
+            if (!ApplyChecklistEdits(task.Id, [item])) return;
+            checklist.Expanded = true;
+            var editor = checklistRows[item.Id].Title;
+            editor.GrabFocus();
+            var buffer = editor.GetBuffer();
+            buffer.GetBounds(out var start, out var end);
+            buffer.SelectRange(end, start);
+        }
+        catch (Exception error) { ShowError(error); }
+    }
+
     private void LoadChecklist(Entity? task)
     {
-        for (var child = checklistItems.GetFirstChild(); child is not null; child = checklistItems.GetFirstChild())
-            checklistItems.Remove(child);
-        if (task is null) return;
-
-        var items = library.Items(task.Id).ToArray();
+        var owner = (library.Workspace, task?.Id);
+        var items = task is null ? [] : library.Items(task.Id).ToArray();
+        if (checklistOwner != owner)
+        {
+            foreach (var row in checklistRows.Values) checklistItems.Remove(row.Row);
+            checklistRows.Clear();
+            checklistOwner = owner;
+            checklist.Expanded = items.Length > 0;
+        }
+        checklist.Visible = items.Length > 0;
+        var ids = items.Select(item => item.Id).ToHashSet();
+        foreach (var id in checklistRows.Keys.Where(id => !ids.Contains(id)).ToArray())
+        {
+            checklistItems.Remove(checklistRows[id].Row);
+            checklistRows.Remove(id);
+        }
         checklist.Label = $"Подзадачи · {items.Count(item => item.Flag("isCompleted"))}/{items.Length}";
-        for (int index = 0; index < items.Length; index++)
+        loadingChecklist = true;
+        try
         {
-            var item = items[index];
-            var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 4);
-            string name = item.Text("title") ?? "Подзадача";
-            var completed = Gtk.CheckButton.New();
-            completed.Active = item.Flag("isCompleted");
-            completed.TooltipText = name;
-            completed.OnToggled += (_, _) =>
-                ApplyChecklistEdits(task.Id, [TaskRules.Update(item, "isCompleted", Wire.Value(completed.Active))]);
-            row.Append(completed);
-
-            var edit = Gtk.Button.New();
-            var label = Gtk.Label.New(name);
-            label.SetXalign(0);
-            label.SetEllipsize(Pango.EllipsizeMode.End);
-            label.SetMaxWidthChars(24);
-            edit.SetChild(label);
-            edit.Hexpand = true;
-            edit.TooltipText = name;
-            edit.OnClicked += (_, _) => EditChecklistItem(item);
-            row.Append(edit);
-            if (index > 0)
-                row.Append(ChecklistOrderButton(task.Id, items, index, index - 1, "go-up-symbolic", "Переместить выше"));
-            if (index < items.Length - 1)
-                row.Append(ChecklistOrderButton(task.Id, items, index, index + 1, "go-down-symbolic", "Переместить ниже"));
-            checklistItems.Append(row);
-        }
-    }
-
-    private Gtk.Button ChecklistOrderButton(string taskId, Entity[] items, int index, int destination, string icon, string tooltip)
-    {
-        var button = Gtk.Button.NewFromIconName(icon);
-        button.TooltipText = tooltip;
-        button.OnClicked += (_, _) => ReorderChecklist(taskId, items, index, destination);
-        return button;
-    }
-
-    private void ReorderChecklist(string taskId, Entity[] items, int index, int destination)
-    {
-        var ordered = (Entity[])items.Clone();
-        (ordered[index], ordered[destination]) = (ordered[destination], ordered[index]);
-        ApplyChecklistEdits(taskId, ordered.Select((item, order) => (item, order))
-            .Where(pair => pair.item.Number("sortOrder") != pair.order)
-            .Select(pair => TaskRules.Update(pair.item, "sortOrder", Wire.Value(pair.order))).ToArray());
-    }
-
-    private void EditChecklistItem(Entity? item)
-    {
-        if (CurrentTask is not { } task || !SaveDraft()) return;
-        bool creating = item is null;
-        var dialog = Adw.MessageDialog.New(window, creating ? "Добавить подзадачу" : "Изменить подзадачу", "Введите название.");
-        dialog.Modal = true;
-        var entry = Gtk.Entry.New();
-        entry.SetText(item?.Text("title") ?? "");
-        entry.ActivatesDefault = true;
-        dialog.ExtraChild = entry;
-        dialog.AddResponse("cancel", "Отмена");
-        if (!creating)
-        {
-            dialog.AddResponse("delete", "Удалить");
-            dialog.SetResponseAppearance("delete", Adw.ResponseAppearance.Destructive);
-        }
-        dialog.AddResponse("save", creating ? "Добавить" : "Сохранить");
-        dialog.SetDefaultResponse("save");
-        dialog.SetCloseResponse("cancel");
-        dialog.SetResponseAppearance("save", Adw.ResponseAppearance.Suggested);
-        dialog.SetResponseEnabled("save", !string.IsNullOrWhiteSpace(entry.GetText()));
-        entry.OnChanged += (_, _) => dialog.SetResponseEnabled("save", !string.IsNullOrWhiteSpace(entry.GetText()));
-        dialog.OnResponse += (_, response) =>
-        {
-            if (response.Response == "delete" && item is not null)
-                ApplyChecklistEdits(task.Id, [new Edit(item.Id, item.Type, "delete")]);
-            if (response.Response != "save") return;
-            try
+            Gtk.Widget? previous = null;
+            foreach (var item in items)
             {
-                string name = entry.GetText().Trim();
-                Edit mutation = item is null
-                    ? TaskRules.CreateItem(task.Id, name, checked(library.Items(task.Id).Select(current => current.Number("sortOrder")).DefaultIfEmpty(-1).Max() + 1))
-                    : TaskRules.Update(item, "title", Wire.Value(name));
-                ApplyChecklistEdits(task.Id, [mutation]);
+                if (!checklistRows.TryGetValue(item.Id, out var row))
+                {
+                    row = CreateChecklistRow(task!.Id, item);
+                    checklistRows.Add(item.Id, row);
+                    checklistItems.Append(row.Row);
+                }
+                if (row.Row.GetPrevSibling() != previous) checklistItems.ReorderChildAfter(row.Row, previous);
+                previous = row.Row;
+                row.Completed.Active = item.Flag("isCompleted");
+                var buffer = row.Title.GetBuffer();
+                var text = item.Text("title") ?? "";
+                if (!buffer.GetModified() && buffer.Text != text)
+                {
+                    buffer.SetText(text, -1);
+                    buffer.SetModified(false);
+                }
             }
-            catch (Exception error) { ShowError(error); }
-        };
-        checklist.Expanded = true;
-        dialog.Present();
-        entry.GrabFocus();
+        }
+        finally { loadingChecklist = false; }
     }
 
-    private void ApplyChecklistEdits(string taskId, IReadOnlyList<Edit> edits)
+    private (Gtk.Box Row, Gtk.TextView Title, Gtk.CheckButton Completed) CreateChecklistRow(string taskId, Entity item)
+    {
+        var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 4);
+        var completed = Gtk.CheckButton.New();
+        completed.Valign = Gtk.Align.Center;
+        completed.TooltipText = "Выполнение подзадачи";
+        completed.OnToggled += (_, _) =>
+        {
+            if (!loadingChecklist)
+                ApplyChecklistEdits(taskId, [TaskRules.Update(item, "isCompleted", Wire.Value(completed.Active))]);
+        };
+        row.Append(completed);
+
+        var editor = Gtk.TextView.New();
+        editor.WrapMode = Gtk.WrapMode.WordChar;
+        editor.AcceptsTab = false;
+        editor.Hexpand = true;
+        editor.TooltipText = "Название подзадачи";
+        editor.AddCssClass("takt-text-field");
+        editor.SetLeftMargin(8);
+        editor.SetRightMargin(8);
+        editor.SetTopMargin(6);
+        editor.SetBottomMargin(6);
+        editor.GetBuffer().OnChanged += (_, _) => { if (!loadingChecklist) QueueSave(); };
+        row.Append(editor);
+
+        var delete = Gtk.Button.NewFromIconName("user-trash-symbolic");
+        delete.Valign = Gtk.Align.Start;
+        delete.AddCssClass("flat");
+        delete.TooltipText = "Удалить подзадачу";
+        delete.OnClicked += (_, _) => ApplyChecklistEdits(taskId, [new Edit(item.Id, item.Type, "delete")]);
+        row.Append(delete);
+        return (row, editor, completed);
+    }
+
+    private bool ApplyChecklistEdits(string taskId, IReadOnlyList<Edit> edits)
     {
         if (CurrentTask?.Id != taskId || !SaveDraft())
         {
             LoadChecklist(CurrentTask);
-            return;
+            return false;
         }
         try
         {
             Apply(edits);
             Refresh();
+            LoadChecklist(CurrentTask);
+            return true;
         }
-        catch (Exception error) { ShowError(error); }
-        LoadChecklist(CurrentTask);
+        catch (Exception error) { ShowError(error); LoadChecklist(CurrentTask); return false; }
     }
 }

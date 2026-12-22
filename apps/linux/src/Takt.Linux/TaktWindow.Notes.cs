@@ -1,3 +1,4 @@
+using Takt.Core.Models;
 using Takt.Core.Notes;
 
 internal sealed partial class TaktWindow
@@ -22,7 +23,8 @@ internal sealed partial class TaktWindow
     private readonly Gtk.Entry noteTitle = Gtk.Entry.New();
     private readonly NoteRichEditor noteBody = new();
     private readonly Gtk.Button noteFolder = Gtk.Button.New();
-    private readonly Gtk.Button notePin = Gtk.Button.NewFromIconName("view-pin-symbolic");
+    private readonly Gtk.Label noteFolderName = Gtk.Label.New("");
+    private readonly Gtk.Button notePin = Gtk.Button.NewFromIconName("takt-pushpin-symbolic");
     private readonly Gtk.Button noteTrash = Gtk.Button.NewFromIconName("user-trash-symbolic");
     private readonly Gtk.Button noteRestore = Gtk.Button.NewWithLabel("Восстановить");
     private readonly Gtk.Label noteStatus = Gtk.Label.New("");
@@ -150,10 +152,13 @@ internal sealed partial class TaktWindow
         if (notesMode) noteSearch = search.GetText();
         else taskSearch = search.GetText();
         notesMode = showNotes;
+        labelFilter = null;
         editingNote = null;
         noteDirty = false;
         if (!showNotes) noteBody.SetEditable(false);
-        search.SetText(showNotes ? noteSearch : taskSearch);
+        string query = showNotes ? noteSearch : taskSearch;
+        search.SetText(query);
+        if (query.Length > 0) searchToggle.Active = true;
         if (showNotes) window.AddCssClass("takt-notes");
         else window.RemoveCssClass("takt-notes");
     }
@@ -219,14 +224,19 @@ internal sealed partial class TaktWindow
             library.Folders.FirstOrDefault(x => x.Id == section)?.Text("name") ?? "Заметки";
         bool trash = section == DeletedNotes;
         string query = search.GetText();
-        var matches = notesState.InSection(NoteSection, query, NoteDocument.Now).ToArray();
+        string scope = NoteSection;
+        double now = NoteDocument.Now;
+        UpdateLabelFilter(folderLabels.IsEmpty ? [] : notesState.InSection(scope, "", now)
+            .Select(note => new FolderLabelTarget("note", note.Document.Id)));
+        var matches = notesState.InSection(scope, query, now).Where(note => MatchesLabel(new("note", note.Document.Id))).ToArray();
         SetSectionHeading(heading, matches.Length);
         noteList.RemoveAll();
         noteIds.Clear();
         emptyNotes.IconName = trash ? "user-trash-symbolic" : "document-edit-symbolic";
         emptyNotes.Title = !notesAvailable ? "Заметки недоступны" :
-            query.Length != 0 ? "Ничего не найдено" : trash ? "Корзина пуста" : "Заметок пока нет";
+            query.Length != 0 || labelFilter is not null ? "Ничего не найдено" : trash ? "Корзина пуста" : "Заметок пока нет";
         emptyNotes.Description = !notesAvailable ? "Не удалось открыть хранилище заметок." :
+            labelFilter is not null ? "Сбросьте фильтр по ярлыку или измените запрос поиска." :
             query.Length != 0 ? "Измените запрос поиска." : trash ? "" : "Создайте первую заметку.";
         noteList.SetPlaceholder(emptyNotes);
         foreach (var note in matches)
@@ -242,11 +252,11 @@ internal sealed partial class TaktWindow
     private Gtk.Widget CreateNoteRow(StoredNote note)
     {
         var document = note.Document;
-        var content = Column(3, 10);
+        var content = Column(5, 12);
         var heading = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
         if (document.Pinned)
         {
-            var icon = Gtk.Image.NewFromIconName("view-pin-symbolic");
+            var icon = Gtk.Image.NewFromIconName("takt-pushpin-symbolic");
             icon.AddCssClass("note-accent");
             heading.Append(icon);
         }
@@ -258,8 +268,9 @@ internal sealed partial class TaktWindow
         string preview = document.Text.Length > 160 ? document.Text[..(char.IsHighSurrogate(document.Text[159]) ? 159 : 160)] : document.Text;
         preview = preview.Replace('\uFFFC', ' ').Replace('\n', ' ').Trim();
         content.Append(NotePreviewLabel(preview.Length == 0 ? "Пустая заметка" : preview, dim: true));
+        if (RowLabels(new("note", document.Id)) is { } labels) content.Append(labels);
         var date = NoteDocument.Date(document.DeletedAt ?? document.UpdatedAt).ToLocalTime().ToString("dd.MM");
-        content.Append(NotePreviewLabel(note.ConflictOf is null ? date : $"{date} · Копия конфликта", dim: true));
+        content.Append(DateChip(note.ConflictOf is null ? date : $"{date} · Копия конфликта"));
         if (document.DeletedAt is null)
         {
             var source = Gtk.DragSource.New();
@@ -379,32 +390,30 @@ internal sealed partial class TaktWindow
     {
         var content = Column(10, 20);
         content.AddCssClass("takt-note-editor");
-        var actions = Gtk.Box.New(Gtk.Orientation.Horizontal, 4);
-        noteFolder.SetChild(NotePreviewLabel(""));
-        noteFolder.AddCssClass("flat");
-        noteFolder.AddCssClass("note-accent");
-        noteFolder.Hexpand = true;
-        noteFolder.OnClicked += (_, _) => ChooseNoteFolder();
-        actions.Append(noteFolder);
-        notePin.AddCssClass("flat");
-        notePin.OnClicked += (_, _) => UpdateNote(note => note with { Pinned = !note.Pinned });
-        actions.Append(notePin);
-        noteTrash.AddCssClass("flat");
-        noteTrash.TooltipText = "Переместить в корзину";
-        noteTrash.OnClicked += (_, _) => UpdateNote(note => note with { DeletedAt = NoteDocument.Now });
-        actions.Append(noteTrash);
-        content.Append(actions);
-
         noteTitle.PlaceholderText = "Название";
         noteTitle.TooltipText = "Название заметки";
         noteTitle.AddCssClass("title-3");
         noteTitle.OnChanged += (_, _) => QueueNoteSave();
         noteTitle.OnActivate += (_, _) => noteBody.View.GrabFocus();
         content.Append(noteTitle);
+
+        var actions = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
+        ConfigureFolderButton(noteFolder, noteFolderName, ChooseNoteFolder);
+        actions.Append(noteFolder);
+        ConfigureLabelButton(noteLabelsButton, noteLabels, OpenNoteLabels);
+        actions.Append(noteLabelsButton);
+        notePin.OnClicked += (_, _) => UpdateNote(note => note with { Pinned = !note.Pinned });
+        actions.Append(notePin);
+        noteTrash.TooltipText = "Переместить в корзину";
+        noteTrash.OnClicked += (_, _) => UpdateNote(note => note with { DeletedAt = NoteDocument.Now });
+        actions.Append(noteTrash);
+        content.Append(actions);
+
+        content.Append(noteLabels);
         content.Append(noteBody.CreateToolbar(window));
-        content.Append(Gtk.Separator.New(Gtk.Orientation.Horizontal));
         noteBody.Changed += QueueNoteSave;
         var body = Scroll(noteBody.View);
+        body.AddCssClass("takt-text-field");
         body.SetMinContentHeight(150);
         content.Append(body);
         var footer = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
@@ -437,6 +446,7 @@ internal sealed partial class TaktWindow
         }
         var document = note.Document;
         bool trash = document.DeletedAt is not null;
+        UpdateCardLabels(noteLabelsButton, noteLabels, new("note", document.Id), LabelFolder(document.FolderId()), editable: !trash);
         if (editingNote?.Digest != note.Digest)
         {
             loadingNote = true;
@@ -456,11 +466,11 @@ internal sealed partial class TaktWindow
         noteFolder.Sensitive = !trash;
         noteRestore.Visible = trash;
         notePin.TooltipText = document.Pinned ? "Открепить заметку" : "Закрепить заметку";
-        if (document.Pinned) notePin.AddCssClass("note-accent");
-        else notePin.RemoveCssClass("note-accent");
+        if (document.Pinned) notePin.AddCssClass("note-pin-active");
+        else notePin.RemoveCssClass("note-pin-active");
         string folderName = library.Folders.FirstOrDefault(x => x.Id == document.FolderId())?.Text("name") ?? "Без папки";
-        ((Gtk.Label)noteFolder.GetChild()!).Label_ = folderName;
-        noteFolder.TooltipText = trash ? folderName : "Переместить заметку";
+        noteFolderName.Label_ = folderName;
+        noteFolder.TooltipText = trash ? folderName : $"Переместить заметку из «{folderName}»";
         noteStatus.Label_ = document.RichText?.HasUnsupportedHyperlinks == true ? "Неподдерживаемая ссылка · заметка доступна для чтения" :
             trash ? "Заметка в корзине" : document.IsLegacyRichText ? "Старый формат macOS · текст доступен для чтения" :
             note.ConflictOf is not null ? "Копия конфликта" : "";
@@ -546,8 +556,9 @@ internal sealed partial class TaktWindow
     {
         if (!SaveNoteDraft() || editingNote is not { Document.DeletedAt: null } current) return;
         var choices = new List<(string Key, string Name)> { ("inbox", "Без папки") };
-        choices.AddRange(FoldersByName.Select(folder => (NoteDocument.FolderKey(folder.Id), folder.Text("name") ?? "Папка")));
+        choices.AddRange(library.Folders.Select(folder => (NoteDocument.FolderKey(folder.Id), folder.Text("name") ?? "Папка")));
         var list = Gtk.ListBox.New();
+        list.AddCssClass("boxed-list");
         foreach (var choice in choices)
             list.Append(TextRow(choice.Name, "folder-symbolic", choice.Key == current.Document.Folder ? "Текущая" : null));
         var scroll = Scroll(list);
@@ -628,9 +639,11 @@ internal sealed partial class TaktWindow
         if (reopened.Text != saved.Text || !reopened.Format.Spans.SequenceEqual(saved.RichText.Spans))
             throw new InvalidOperationException("Reopening a note changed rich text.");
         await CheckNoteBackupAsync(saved);
-        UpdateNote(note => note with { Pinned = true });
-        if (noteIds.FirstOrDefault() != first)
-            throw new InvalidOperationException("The pinned note did not move above the other note.");
+        if (!Gtk.IconTheme.GetForDisplay(Gdk.Display.GetDefault()!).HasIcon(notePin.IconName!) || !notePin.Activate())
+            throw new InvalidOperationException("The note pin button or its icon is unavailable.");
+        await Task.Delay(300);
+        if (noteIds.FirstOrDefault() != first || !notePin.HasCssClass("note-pin-active"))
+            throw new InvalidOperationException("Pinning a note did not update its position and pin button.");
 
         search.SetText("ссылка");
         ShowSearch();

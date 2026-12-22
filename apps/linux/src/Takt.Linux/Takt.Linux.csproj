@@ -14,6 +14,8 @@
     <EmbeddedResource Include="Resources/Notes.css" LogicalName="Takt.Notes.css" />
   </ItemGroup>
   <ItemGroup>
+    <Content Include="Resources/Icons/*-symbolic.svg" Link="icons/hicolor/scalable/actions/%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../../macos/Planner/Assets.xcassets/AppIcon.appiconset/icon_256x256@1x.png"
              Link="icons/io.github.alex_de_vep.Takt.png"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

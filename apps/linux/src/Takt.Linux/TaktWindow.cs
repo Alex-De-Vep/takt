@@ -20,11 +20,12 @@ internal sealed partial class TaktWindow
     private readonly Gtk.ListBox taskList = Gtk.ListBox.New();
     private readonly Adw.StatusPage emptyState = Adw.StatusPage.New();
     private readonly Gtk.SearchEntry search = Gtk.SearchEntry.New();
-    private readonly Gtk.Entry title = Gtk.Entry.New();
+    private readonly Gtk.TextView title = Gtk.TextView.New();
     private readonly Gtk.TextView description = Gtk.TextView.New();
     private readonly Gtk.Label sectionTitle = Gtk.Label.New("");
     private readonly Gtk.Label sectionCount = Gtk.Label.New("");
     private readonly Gtk.Box sectionHeading = Gtk.Box.New(Gtk.Orientation.Horizontal, 4);
+    private readonly Gtk.Overlay listHeader = Gtk.Overlay.New();
     private readonly Gtk.Label status = Gtk.Label.New("");
     private readonly Gtk.Stack details = Gtk.Stack.New();
     private readonly Adw.OverlaySplitView navigation = Adw.OverlaySplitView.New();
@@ -33,8 +34,7 @@ internal sealed partial class TaktWindow
     private readonly Gtk.DrawingArea workspaceDivider = Gtk.DrawingArea.New();
     private readonly Gtk.Box sidebarActions = Gtk.Box.New(Gtk.Orientation.Horizontal, 4);
     private readonly Gtk.Box compactActions = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
-    private readonly Gtk.Box headerSearch = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
-    private readonly Gtk.Box narrowSearch = Column(0, 0);
+    private readonly Gtk.ToggleButton searchToggle = Gtk.ToggleButton.New();
     private readonly Gtk.Box listColumn = Column(10, ListInset);
     private readonly Gtk.Paned taskSplit = Gtk.Paned.New(Gtk.Orientation.Horizontal);
     private readonly Gtk.Button showFolders = Gtk.Button.NewFromIconName("sidebar-show-symbolic");
@@ -88,7 +88,9 @@ internal sealed partial class TaktWindow
         AddShortcut(app, "search", "<Control>f", () =>
         {
             if (layout == Layout.Narrow && editing) BackToList();
-            if (search.Visible) search.GrabFocus();
+            if (!listColumn.Visible) return;
+            searchToggle.Active = true;
+            search.GrabFocus();
         });
         AddShortcut(app, "save", "<Control>s", SaveAndRefresh);
         Refresh();
@@ -107,45 +109,61 @@ internal sealed partial class TaktWindow
         workspaceHeader.AddCssClass("takt-list-header");
 
         sectionHeading.MarginStart = ListInset;
+        sectionHeading.MarginEnd = ListInset;
         sectionTitle.AddCssClass("heading");
         sectionCount.AddCssClass("heading");
         sectionTitle.SetXalign(0);
         sectionTitle.SetEllipsize(Pango.EllipsizeMode.End);
         sectionTitle.SetMaxWidthChars(34);
+        sectionCount.Hexpand = true;
+        sectionCount.SetXalign(0);
         sectionHeading.Append(sectionTitle);
         sectionHeading.Append(sectionCount);
+        newEntry.OnClicked += (_, _) => CreateEntry();
+        newEntry.Valign = Gtk.Align.Center;
+        newEntry.AddCssClass("takt-new-entry");
+        searchToggle.IconName = "system-search-symbolic";
+        searchToggle.TooltipText = "Поиск в списке (Ctrl+F)";
+        searchToggle.Valign = Gtk.Align.Center;
+        search.Visible = false;
+        searchToggle.OnToggled += (_, _) =>
+        {
+            search.Visible = searchToggle.Active;
+            if (search.Visible) search.GrabFocus();
+            else search.SetText("");
+        };
+        search.OnStopSearch += (_, _) =>
+        {
+            searchToggle.Active = false;
+            searchToggle.GrabFocus();
+        };
+        sectionHeading.Append(searchToggle);
+        listHeader.AddOverlay(sectionHeading);
         showFolders.TooltipText = "Папки";
         showFolders.OnClicked += (_, _) => navigation.ShowSidebar = !navigation.ShowSidebar;
         compactActions.Append(showFolders);
         back.TooltipText = "К списку задач";
         back.OnClicked += (_, _) => BackToList();
         workspaceHeader.PackStart(back);
-        workspaceHeader.PackStart(sectionHeading);
-
-        newEntry.OnClicked += (_, _) => CreateEntry();
-        sidebarHeader.PackStart(sidebarActions);
-        sidebarActions.Append(newEntry);
+        workspaceHeader.PackStart(listHeader);
+        workspaceHeader.PackStart(newEntry);
+        sidebarHeader.PackEnd(sidebarActions);
         var newFolder = Gtk.Button.NewFromIconName("folder-new-symbolic");
         newFolder.TooltipText = "Новая папка…";
         newFolder.OnClicked += (_, _) => CreateFolder();
         sidebarActions.Append(newFolder);
+        ConfigureFolderLabelManager();
         var settings = Gtk.Button.NewFromIconName("emblem-system-symbolic");
         settings.TooltipText = "Настройки";
         settings.OnClicked += (_, _) => OpenSettings();
-        workspaceHeader.PackEnd(settings);
-        search.SetSizeRequest(100, -1);
+        sidebarActions.Append(settings);
         search.OnSearchChanged += (_, _) =>
         {
             hideCompletedSearchResults = false;
             ShowSearch();
         };
-        headerSearch.Append(search);
-        workspaceHeader.PackEnd(headerSearch);
         workspaceHeader.PackEnd(compactActions);
         compactActions.Visible = false;
-        narrowSearch.MarginStart = narrowSearch.MarginEnd = ListInset;
-        narrowSearch.MarginBottom = 4;
-        narrowSearch.Visible = false;
     }
 
     private Gtk.Widget Workspace()
@@ -184,7 +202,8 @@ internal sealed partial class TaktWindow
         sidebar.Append(Gtk.Separator.New(Gtk.Orientation.Horizontal));
         sidebar.Append(CreateSyncStatus());
 
-        listColumn.Append(CreateFolderModeSwitch());
+        listColumn.Append(search);
+        listColumn.Append(CreateListControls());
         ConnectTaskList(taskList, taskIds);
         emptyState.IconName = "view-list-symbolic";
         var tasks = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
@@ -232,10 +251,9 @@ internal sealed partial class TaktWindow
             context.Fill();
         });
         headerOverlay.AddOverlay(workspaceDivider);
-        taskSplit.OnNotify += (_, _) => workspaceDivider.QueueDraw();
+        taskSplit.OnNotify += (_, _) => UpdateListHeaderSize();
         var workspaceToolbar = Adw.ToolbarView.New();
         workspaceToolbar.AddTopBar(headerOverlay);
-        workspaceToolbar.AddTopBar(narrowSearch);
         workspaceToolbar.SetContent(taskSplit);
         navigation.SetContent(workspaceToolbar);
         return navigation;
@@ -274,32 +292,22 @@ internal sealed partial class TaktWindow
         {
             if (next == Layout.Wide)
             {
-                compactActions.Remove(newEntry);
-                sidebarActions.Prepend(newEntry);
+                compactActions.Remove(folderLabelManager);
+                sidebarActions.InsertChildAfter(folderLabelManager, sidebarActions.GetFirstChild());
             }
             else
             {
-                sidebarActions.Remove(newEntry);
-                compactActions.Append(newEntry);
+                sidebarActions.Remove(folderLabelManager);
+                compactActions.Append(folderLabelManager);
             }
         }
         bool narrow = next == Layout.Narrow;
-        if ((layout == Layout.Narrow) != narrow)
-        {
-            bool searchHadFocus = window.GetFocus() is { } focus && (focus == search || focus.IsAncestor(search));
-            (narrow ? headerSearch : narrowSearch).Remove(search);
-            (narrow ? narrowSearch : headerSearch).Append(search);
-            search.Hexpand = narrow;
-            if (searchHadFocus)
-            {
-                narrowSearch.Visible = narrow;
-                search.GrabFocus();
-            }
-        }
         layout = next;
+        newEntry.MarginStart = narrow ? 0 : 6;
+        listHeader.SetMeasureOverlay(sectionHeading, narrow);
+        UpdateListHeaderSize();
         welcomeCards.VisibleChildName = narrow ? "compact" : "columns";
         welcomeActions.SetOrientation(narrow ? Gtk.Orientation.Vertical : Gtk.Orientation.Horizontal);
-        search.SetSizeRequest(narrow ? 68 : 100, -1);
         completedScroll.SetMaxContentHeight(narrow ? 128 : 200);
         navigation.Collapsed = next != Layout.Wide;
         navigation.ShowSidebar = next == Layout.Wide;
@@ -316,12 +324,17 @@ internal sealed partial class TaktWindow
         bool editorOnly = layout == Layout.Narrow && editing;
         workspaceDivider.QueueDraw();
         listColumn.Visible = !editorOnly;
-        sectionHeading.Visible = !editorOnly;
+        listHeader.Visible = !editorOnly;
         details.Visible = layout != Layout.Narrow || editing;
         back.Visible = editorOnly;
+        folderLabelManager.Visible = !editorOnly && IsCustomFolder(section);
         showFolders.Visible = layout != Layout.Wide && !editorOnly;
-        search.Visible = !editorOnly;
-        narrowSearch.Visible = layout == Layout.Narrow && !editorOnly;
+    }
+
+    private void UpdateListHeaderSize()
+    {
+        listHeader.SetSizeRequest(layout == Layout.Narrow ? -1 : taskSplit.GetPosition(), -1);
+        workspaceDivider.QueueDraw();
     }
 
     private int WorkspaceDividerX(int width) => taskSplit.GetDirection() == Gtk.TextDirection.Rtl
@@ -384,14 +397,48 @@ internal sealed partial class TaktWindow
         actions.Append(today);
         content.Append(actions);
 
-        title.PlaceholderText = "Название задачи";
+        title.WrapMode = Gtk.WrapMode.WordChar;
+        title.AcceptsTab = false;
         title.TooltipText = "Название задачи";
         title.AddCssClass("title-3");
-        title.OnActivate += (_, _) => description.GrabFocus();
-        title.OnChanged += (_, _) => QueueSave();
-        content.Append(title);
-        AppendTaskPlacement(content);
-        content.Append(CreateDeadlineButton());
+        title.SetLeftMargin(10);
+        title.SetRightMargin(10);
+        title.SetTopMargin(8);
+        title.SetBottomMargin(8);
+        var titleField = Gtk.Overlay.New();
+        titleField.AddCssClass("takt-text-field");
+        titleField.SetChild(title);
+        var hint = Gtk.Label.New("Название задачи");
+        hint.AddCssClass("title-3");
+        hint.AddCssClass("dim-label");
+        hint.Halign = Gtk.Align.Start;
+        hint.MarginStart = 10;
+        hint.CanTarget = false;
+        titleField.AddOverlay(hint);
+        title.GetBuffer().OnChanged += (_, _) =>
+        {
+            hint.Visible = title.GetBuffer().GetCharCount() == 0;
+            QueueSave();
+        };
+        var titleKeys = Gtk.EventControllerKey.New();
+        titleKeys.PropagationPhase = Gtk.PropagationPhase.Capture;
+        titleKeys.OnKeyPressed += (_, e) =>
+            (e.Keyval is Gdk.Constants.KEY_Return or Gdk.Constants.KEY_KP_Enter) && e.State == 0 && description.GrabFocus();
+        title.AddController(titleKeys);
+        content.Append(titleField);
+        var metadata = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
+        ConfigureFolderButton(taskPlacementButton, taskPlacementLabel, PickTaskPlacement);
+        metadata.Append(taskPlacementButton);
+        metadata.Append(CreateChecklistButton());
+        metadata.Append(CreateDeadlineButton());
+        ConfigureLabelButton(taskLabelsButton, taskLabels, OpenTaskLabels);
+        metadata.Append(taskLabelsButton);
+        var delete = Gtk.Button.NewFromIconName("user-trash-symbolic");
+        delete.TooltipText = "Удалить задачу";
+        delete.OnClicked += (_, _) => ConfirmDelete();
+        metadata.Append(delete);
+        content.Append(metadata);
+        content.Append(taskLabels);
 
         var descriptionLabel = Gtk.Label.New("Описание");
         descriptionLabel.SetXalign(0);
@@ -403,21 +450,18 @@ internal sealed partial class TaktWindow
         description.SetBottomMargin(8);
         description.GetBuffer().OnChanged += (_, _) => QueueSave();
         var body = Scroll(description);
-        body.HasFrame = true;
-        body.SetMinContentHeight(90);
+        body.AddCssClass("takt-text-field");
+        body.Vexpand = false;
+        body.PropagateNaturalHeight = true;
+        body.SetMinContentHeight(34);
+        body.SetMaxContentHeight(200);
         content.Append(body);
         content.Append(CreateChecklist());
 
-        var footer = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-        var delete = Gtk.Button.NewWithLabel("Удалить…");
-        delete.OnClicked += (_, _) => ConfirmDelete();
         status.SetXalign(0);
         status.SetWrap(true);
-        status.Hexpand = true;
         status.AddCssClass("dim-label");
-        footer.Append(status);
-        footer.Append(delete);
-        content.Append(footer);
+        content.Append(status);
         return Scroll(content);
     }
 
@@ -425,6 +469,7 @@ internal sealed partial class TaktWindow
     {
         if (!SaveDraft()) { SelectLists(); return; }
         section = id;
+        labelFilter = null;
         selectedTask = null;
         selectedNote = null;
         SetNotesMode(id is AllNotes or DeletedNotes || notesMode && IsCustomFolder(id));
@@ -456,7 +501,9 @@ internal sealed partial class TaktWindow
             LoadEditor();
             UpdateVisiblePane();
             title.GrabFocus();
-            title.SelectRegion(0, -1);
+            var buffer = title.GetBuffer();
+            buffer.GetBounds(out var start, out var end);
+            buffer.SelectRange(end, start);
         }
         catch (Exception error) { ShowError(error); }
     }
@@ -568,11 +615,12 @@ internal sealed partial class TaktWindow
         LoadChecklist(task);
         if (task is null) return;
         LoadDeadline(task);
+        UpdateCardLabels(taskLabelsButton, taskLabels, new("task", task.Id), LabelFolder(library.Location(task)));
         loadingEditor = true;
         try
         {
             string taskTitle = task.Text("title") ?? "";
-            if (title.GetText() != taskTitle) title.SetText(taskTitle);
+            if (title.GetBuffer().Text != taskTitle) title.GetBuffer().SetText(taskTitle, -1);
             var buffer = description.GetBuffer();
             buffer.GetBounds(out var first, out var last);
             string taskDescription = task.Text("description") ?? "";
@@ -609,16 +657,22 @@ internal sealed partial class TaktWindow
         var buffer = description.GetBuffer();
         buffer.GetBounds(out var first, out var last);
         string body = buffer.GetText(first, last, true);
-        string value = title.GetText();
+        string value = title.GetBuffer().Text ?? "";
         var changes = new List<Edit>(2);
         if (!string.Equals(task.Text("title") ?? "", value, StringComparison.Ordinal))
             changes.Add(TaskRules.Update(task, "title", Wire.Value(value)));
         if (!string.Equals(task.Text("description") ?? "", body, StringComparison.Ordinal))
             changes.Add(TaskRules.Update(task, "description", Wire.Value(body)));
+        if (checklistOwner == (library.Workspace, task.Id))
+            foreach (var item in library.Items(task.Id))
+                if (checklistRows.TryGetValue(item.Id, out var row) && row.Title.GetBuffer().GetModified())
+                    changes.Add(TaskRules.Update(item, "title", Wire.Value(row.Title.GetBuffer().Text)));
         if (changes.Count == 0) return true;
         try
         {
             Apply(changes);
+            foreach (var change in changes)
+                if (checklistRows.TryGetValue(change.Id, out var row)) row.Title.GetBuffer().SetModified(false);
             status.Label_ = "Сохранено";
             return true;
         }
@@ -669,6 +723,7 @@ internal sealed partial class TaktWindow
         bool restoreTaskFocus = focus is not null && (focus.IsAncestor(taskList) || focus.IsAncestor(completedList));
         library = store.ReadAsync().GetAwaiter().GetResult();
         if (notesAvailable && (!notesLoaded || notesState.Workspace != library.Workspace)) OpenNotesWorkspace();
+        if (labelWorkspace != library.Workspace) ReloadFolderLabels();
         UpdateSyncStatus();
         rebuilding = true;
         try
@@ -680,7 +735,7 @@ internal sealed partial class TaktWindow
                 AddFolderRow(id, label, symbol);
             foreach (var (id, label, symbol) in NoteSections)
                 AddNoteSectionRow(id, label, symbol);
-            foreach (var folder in FoldersByName)
+            foreach (var folder in library.Folders)
                 AddFolderRow(folder.Id, folder.Text("name") ?? "Папка", "folder-symbolic", custom: true);
             if (folderIds.Count == Sections.Length + NoteSections.Length) AppendEmptyFoldersRow();
             UpdateNotesNavigation();
@@ -693,7 +748,9 @@ internal sealed partial class TaktWindow
             string sectionName = Sections.FirstOrDefault(s => s.Id == section).Label ??
                 library.Folders.FirstOrDefault(f => f.Id == section)?.Text("name") ?? "Папка";
             string query = search.GetText();
-            var matches = library.InSection(section, query, LocalDate).ToList();
+            UpdateLabelFilter(folderLabels.IsEmpty ? [] : library.InSection(section, "", LocalDate).Select(task => new FolderLabelTarget("task", task.Id)));
+            var matches = library.InSection(section, query, LocalDate)
+                .Where(task => MatchesLabel(new("task", task.Id))).ToList();
             int completedCount = matches.Count(task => task.Completed);
             SetSectionHeading(sectionName, matches.Count - completedCount);
             RefreshTaskLists(matches, completedCount, query.Length > 0);
@@ -710,10 +767,22 @@ internal sealed partial class TaktWindow
         sectionHeading.TooltipText = $"{name} ({count})";
     }
 
+    private static Gtk.Label DateChip(string text)
+    {
+        var chip = Gtk.Label.New(text);
+        chip.Halign = Gtk.Align.Start;
+        chip.SetEllipsize(Pango.EllipsizeMode.End);
+        chip.AddCssClass("caption");
+        chip.AddCssClass("takt-date-chip");
+        return chip;
+    }
+
     private Gtk.Widget TaskRow(Entity item)
     {
         var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 4);
-        row.MarginStart = 8;
+        row.MarginStart = 10;
+        row.MarginEnd = 4;
+        row.MarginTop = row.MarginBottom = 4;
 
         string name = item.Text("title") is { Length: > 0 } label ? label : "Без названия";
         var text = Gtk.Label.New(name);
@@ -722,14 +791,14 @@ internal sealed partial class TaktWindow
         text.SetWrapMode(Pango.WrapMode.WordChar);
         text.SetLines(2);
         text.SetEllipsize(Pango.EllipsizeMode.End);
-        text.Hexpand = true;
-        row.Append(text);
+        var content = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
+        content.Hexpand = true;
+        content.Valign = Gtk.Align.Center;
+        content.Append(text);
         if (item.Deadline is { } deadline)
-        {
-            var date = Gtk.Label.New(FormatDeadline(deadline));
-            date.AddCssClass("dim-label");
-            row.Append(date);
-        }
+            content.Append(DateChip(FormatDeadline(deadline)));
+        if (RowLabels(new("task", item.Id)) is { } labels) content.Append(labels);
+        row.Append(content);
 
         var (completionLabel, completionIcon) = CompletionAction(item.Completed);
         var done = Gtk.Button.NewFromIconName(completionIcon);
@@ -844,12 +913,15 @@ internal sealed partial class TaktWindow
         await CheckSyncDetailsAsync();
         CheckFolderManagement();
         await CheckNotesAsync();
+        await CheckFolderLabelsAsync();
         await CheckFolderHeadingAsync();
-        CreateTask();
+        if (!newEntry.Activate())
+            throw new InvalidOperationException("The new task button in the list header could not be activated.");
+        await Task.Delay(300);
         var created = (await store.ReadAsync()).Tasks.SingleOrDefault(task => task.Id == selectedTask);
         if (created?.Text("title") != "Новая задача")
             throw new InvalidOperationException("Adding a task did not immediately create it in the library.");
-        title.SetText("Проверка редактора Linux");
+        title.GetBuffer().SetText("Проверка редактора Linux", -1);
         description.GetBuffer().SetText("Текст после переключения", -1);
         OpenSection("all");
         var persisted = library.Tasks.Single(t => t.Text("title") == "Проверка редактора Linux");
@@ -864,10 +936,9 @@ internal sealed partial class TaktWindow
         if ((await store.ReadAsync()).Tasks.Single().Text("description") != "Черновик после паузы")
             throw new InvalidOperationException("The typing pause did not save the draft.");
         description.GetBuffer().SetText("Черновик в узком окне", -1);
-        checklist.Expanded = true;
         await CheckResizeAsync(900, Layout.Compact);
         await CheckResizeAsync(390, Layout.Narrow, height: 420);
-        if (listColumn.Visible || sectionHeading.Visible || !details.Visible || !back.Visible)
+        if (listColumn.Visible || listHeader.Visible || !details.Visible || !back.Visible)
             throw new InvalidOperationException("The editor should occupy the narrow window.");
         BackToList();
         if (!listColumn.Visible || details.Visible ||
@@ -876,7 +947,7 @@ internal sealed partial class TaktWindow
         await CheckResizeAsync(900, Layout.Compact);
         await CheckResizeAsync(1100, Layout.Wide);
         OpenTask(persisted.Id);
-        title.SetText("Последняя правка перед закрытием");
+        title.GetBuffer().SetText("Последняя правка перед закрытием", -1);
         window.Close();
         if (store.ReadAsync().GetAwaiter().GetResult().Tasks.Single().Text("title") != "Последняя правка перед закрытием")
             throw new InvalidOperationException("Closing the window did not save the draft.");
@@ -886,6 +957,16 @@ internal sealed partial class TaktWindow
     private async Task CheckFolderHeadingAsync()
     {
         double wideX = CheckHeadingAlignment();
+        if (search.Visible || !searchToggle.Activate())
+            throw new InvalidOperationException("The list search was not collapsed or its button could not open it.");
+        await Task.Delay(300);
+        if (!search.Visible || search.GetParent() != listColumn ||
+            window.GetFocus() is not { } focus || !(focus == search || focus.IsAncestor(search)))
+            throw new InvalidOperationException("Opening list search did not focus the field above the list.");
+        search.SetText("Проверка поиска");
+        searchToggle.Active = false;
+        if (search.Visible || search.GetText().Length != 0)
+            throw new InvalidOperationException("Closing list search did not clear the field.");
         int position = taskSplit.GetPosition();
         taskSplit.SetPosition(position + 45);
         await Task.Delay(100);
@@ -904,6 +985,7 @@ internal sealed partial class TaktWindow
         CheckHeadingAlignment();
         SetSectionHeading("Длинное название пользовательской папки для проверки", 123);
         await Task.Delay(100);
+        CheckHeadingAlignment();
         sectionCount.GetLayout().GetPixelSize(out int countWidth, out _);
         if (!sectionTitle.GetLayout().IsEllipsized() || sectionCount.GetWidth() < countWidth)
             throw new InvalidOperationException("The narrow heading did not preserve the counter next to an ellipsized name.");
@@ -920,6 +1002,19 @@ internal sealed partial class TaktWindow
             throw new InvalidOperationException("The folder heading or list is not in the window.");
         if (Math.Abs(headingX - listX) > 1 || headingY >= listY)
             throw new InvalidOperationException($"Folder heading x={headingX} does not align with the list x={listX}.");
+        sectionCount.GetLayout().GetPixelSize(out int countWidth, out _);
+        if (newEntry.GetChild() is not Gtk.Image icon ||
+            icon.GetWidth() < 28 || newEntry.GetAllocatedWidth() < 44)
+            throw new InvalidOperationException("The create button lost its enlarged icon or hit area.");
+        if (!sectionCount.TranslateCoordinates(window, countWidth, 0, out double countEnd, out _) ||
+            !searchToggle.TranslateCoordinates(window, 0, 0, out double searchX, out _) ||
+            !newEntry.TranslateCoordinates(window, 0, 0, out double addX, out double addY) ||
+            searchX < countEnd || addX < searchX + searchToggle.GetWidth() || addY >= listY)
+            throw new InvalidOperationException("The counter, search and create actions must fit in the header without overlap.");
+        if (layout != Layout.Narrow &&
+            (!details.TranslateCoordinates(window, 0, 0, out double editorX, out _) ||
+             addX < editorX || addX > editorX + 24))
+            throw new InvalidOperationException("The create button should align with the left edge of the editor.");
         if (layout != Layout.Narrow &&
             (!workspaceDivider.TranslateCoordinates(window, WorkspaceDividerX(workspaceDivider.GetWidth()),
                 workspaceDivider.GetHeight(), out double headerDividerX, out double headerDividerBottom) ||
@@ -942,27 +1037,61 @@ internal sealed partial class TaktWindow
 
     private async Task CheckChecklistAndRowActionsAsync(string taskId)
     {
-        var first = TaskRules.CreateItem(taskId, "Первый пункт", 0);
-        var second = TaskRules.CreateItem(taskId, "Второй пункт", 1);
-        ApplyChecklistEdits(taskId, [first, second]);
+        var theme = Gtk.IconTheme.GetForDisplay(Gdk.Display.GetDefault()!);
+        if (checklist.Visible || !theme.HasIcon("takt-add-subtask-symbolic") || !theme.HasIcon("takt-calendar-symbolic") ||
+            deadlineButton.GetPrevSibling() is not Gtk.Button { IconName: "takt-add-subtask-symbolic" } add || !add.Activate())
+            throw new InvalidOperationException("The subtask action or calendar icon is missing.");
+        await Task.Delay(300);
+        var firstItem = library.Items(taskId).Single();
+        var editor = checklistRows[firstItem.Id].Title;
+        var buffer = editor.GetBuffer();
+        if (!checklist.Visible || !checklist.Expanded || window.GetFocus() != editor || !buffer.HasSelection)
+            throw new InvalidOperationException($"New subtask expanded: {checklist.Expanded}, focused: {window.GetFocus()?.GetType().Name}, selected: {buffer.HasSelection}.");
+        string longName = string.Concat(Enumerable.Repeat("Длинное название подзадачи ", 12)).TrimEnd();
+        buffer.SetText(longName, -1);
+        await Task.Delay(850);
+        buffer.GetBounds(out var firstChar, out var lastChar);
+        editor.GetIterLocation(firstChar, out var subtaskStart);
+        editor.GetIterLocation(lastChar, out var subtaskEnd);
+        if ((await store.ReadAsync()).Items(taskId).Single().Text("title") != longName ||
+            subtaskEnd.Y <= subtaskStart.Y || subtaskEnd.Y + subtaskEnd.Height > editor.GetHeight())
+            throw new InvalidOperationException("The inline title did not wrap to its full height and autosave.");
+        var checkbox = checklistRows[firstItem.Id].Completed;
+        if (!checkbox.TranslateCoordinates(editor, 0, checkbox.GetHeight() / 2.0, out _, out double centerY) ||
+            Math.Abs(centerY - editor.GetHeight() / 2.0) > 1)
+            throw new InvalidOperationException("The checkbox is not centered beside the wrapped subtask title.");
+        buffer.SetText("Первый пункт", -1);
+        if (!addChecklistItem.Activate()) throw new InvalidOperationException("The inline plus button is unavailable.");
+        await Task.Delay(300);
+        var secondItem = library.Items(taskId).Last();
+        if (secondItem.Id == firstItem.Id || window.GetFocus() != checklistRows[secondItem.Id].Title ||
+            library.Items(taskId).First().Text("title") != "Первый пункт")
+            throw new InvalidOperationException("Adding another subtask lost the previous edit or did not focus the new row.");
+        ApplyChecklistEdits(taskId, [new Edit(secondItem.Id, secondItem.Type, "delete")]);
+        var extraItems = Enumerable.Range(1, 19).Select(i => TaskRules.CreateItem(taskId, $"Пункт {i + 1}", i)).ToArray();
+        ApplyChecklistEdits(taskId, extraItems);
+        await Task.Delay(200);
+        var lastRow = checklistItems.GetLastChild()!;
+        if (lastRow.GetHeight() <= 0 ||
+            !lastRow.TranslateCoordinates(addChecklistItem, 0, lastRow.GetHeight(), out _, out double bottom) || bottom > 0)
+            throw new InvalidOperationException("The full checklist should extend down the task card before the add field.");
+        ApplyChecklistEdits(taskId, extraItems.Select(item => new Edit(item.Id, item.Type, "delete")).ToArray());
         var firstRow = (Gtk.Box)checklistItems.GetFirstChild()!;
         ((Gtk.CheckButton)firstRow.GetFirstChild()!).Active = true;
-        if (checklist.Label != "Подзадачи · 1/2" || !library.Items(taskId).First().Flag("isCompleted"))
+        if (checklist.Label != "Подзадачи · 1/1" || !library.Items(taskId).First().Flag("isCompleted"))
             throw new InvalidOperationException("The checklist did not record completion.");
-
-        ReorderChecklist(taskId, library.Items(taskId).ToArray(), 0, 1);
-        if (library.Items(taskId).First().Id != second.Id)
-            throw new InvalidOperationException("Checklist reordering did not persist.");
-
-        ApplyChecklistEdits(taskId, [new Edit(second.Id, second.Type, "delete")]);
-        if (checklist.Label != "Подзадачи · 1/1")
-            throw new InvalidOperationException("Checklist deletion did not update progress.");
+        var updatedRow = (Gtk.Box)checklistItems.GetFirstChild()!;
+        if (updatedRow.GetLastChild() is not Gtk.Button { IconName: "user-trash-symbolic" } delete || !delete.Activate())
+            throw new InvalidOperationException("The subtask row did not offer deletion.");
+        await Task.Delay(300);
+        if (library.Items(taskId).Any() || checklist.Visible)
+            throw new InvalidOperationException("Deleting the final subtask did not hide the empty checklist.");
 
         var task = CurrentTask!;
         if (completeContent.IconName != "radio-symbolic" || todayContent.IconName != "non-starred-symbolic")
             throw new InvalidOperationException("The initial task action icons are incorrect.");
         var row = (Gtk.Box)taskList.GetRowAtIndex(taskIds.IndexOf(taskId))!.GetChild()!;
-        if (row.GetFirstChild() is not Gtk.Label || row.GetLastChild() is not Gtk.Button outline ||
+        if (row.GetFirstChild()?.GetFirstChild() is not Gtk.Label || row.GetLastChild() is not Gtk.Button outline ||
             outline.IconName != "non-starred-symbolic" || outline.GetPrevSibling() is not Gtk.Button)
             throw new InvalidOperationException("Task row actions are not grouped at the right edge.");
         ToggleToday(task);
@@ -986,10 +1115,17 @@ internal sealed partial class TaktWindow
             !completedTaskIds.Contains(taskId) || completedList.GetSelectedRow() is null)
             throw new InvalidOperationException("The completed panel did not reveal the task separately.");
         var openRow = (Gtk.Box)taskList.GetRowAtIndex(taskIds.IndexOf(openTask.Id))!.GetChild()!;
-        if (openRow.GetFirstChild() is not Gtk.Label taskName || taskName.Label_ != longTitle ||
+        if (openRow.GetFirstChild()?.GetFirstChild() is not Gtk.Label taskName || taskName.Label_ != longTitle ||
             taskName.GetLayout().GetLineCount() != 2 || !taskName.GetLayout().IsEllipsized())
             throw new InvalidOperationException("A long task title did not use two lines while retaining its full text.");
         OpenTask(openTask.Id);
+        await Task.Delay(150);
+        var titleBuffer = title.GetBuffer();
+        titleBuffer.GetBounds(out var start, out var end);
+        title.GetIterLocation(start, out var firstLine);
+        title.GetIterLocation(end, out var lastLine);
+        if (titleBuffer.Text != longTitle || lastLine.Y <= firstLine.Y || lastLine.Y + lastLine.Height > title.GetHeight())
+            throw new InvalidOperationException("The task editor did not show all lines of the wrapped title.");
         var completedRow = completedList.GetRowAtIndex(completedTaskIds.IndexOf(taskId))!;
         completedRow.GrabFocus();
         completedList.SelectRow(completedRow);

@@ -8,7 +8,7 @@ internal sealed class NoteRichEditor
     private enum Style { Bold, Italic, Underline, Size, Link, Image }
 
     private readonly Dictionary<(Style Style, string Value), Gtk.TextTag> tags = [];
-    private readonly Gtk.Box toolbar = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
+    private readonly Gtk.Box toolbar = Gtk.Box.New(Gtk.Orientation.Horizontal, 2);
     public Gtk.TextView View { get; } = Gtk.TextView.New();
     public event Action? Changed;
     private Gtk.TextBuffer Buffer => View.GetBuffer();
@@ -43,30 +43,31 @@ internal sealed class NoteRichEditor
 
     public Gtk.Widget CreateToolbar(Gtk.Window window)
     {
-        var format = Gtk.Box.New(Gtk.Orientation.Horizontal, 2);
-        Add(format, null, "H", "Заголовок", () => FormatSize(24));
-        Add(format, null, "Aa", "Обычный текст", () => FormatSize(null));
-        Add(format, "format-text-bold-symbolic", "", "Жирный", () => ToggleStyle(Style.Bold));
-        Add(format, "format-text-italic-symbolic", "", "Курсив", () => ToggleStyle(Style.Italic));
-        Add(format, "format-text-underline-symbolic", "", "Подчёркнутый", () => ToggleStyle(Style.Underline));
-        toolbar.Append(format);
-        var insert = Gtk.Box.New(Gtk.Orientation.Horizontal, 2);
-        Add(insert, "view-list-symbolic", "", "Маркированный список", () => PrefixLines(_ => "• "));
-        Add(insert, null, "1.", "Нумерованный список", () => PrefixLines(index => $"{index + 1}. "));
-        Add(insert, "emblem-ok-symbolic", "", "Чек-лист", () => PrefixLines(_ => "☐ "));
-        Add(insert, "insert-link-symbolic", "", "Добавить ссылку", () => EditLink(window));
-        Add(insert, "insert-image-symbolic", "", "Добавить изображение", () => ChooseImage(window));
-        toolbar.Append(insert);
-        return toolbar;
+        toolbar.AddCssClass("takt-note-formatting");
+        Add(null, "H", "Заголовок", () => FormatSize(24));
+        Add(null, "Aa", "Обычный текст", () => FormatSize(null));
+        Add("format-text-bold-symbolic", "", "Жирный", () => ToggleStyle(Style.Bold));
+        Add("format-text-italic-symbolic", "", "Курсив", () => ToggleStyle(Style.Italic));
+        Add("format-text-underline-symbolic", "", "Подчёркнутый", () => ToggleStyle(Style.Underline));
+        toolbar.Append(Gtk.Separator.New(Gtk.Orientation.Vertical));
+        Add("view-list-symbolic", "", "Маркированный список", () => PrefixLines(_ => "• "));
+        Add(null, "1.", "Нумерованный список", () => PrefixLines(index => $"{index + 1}. "));
+        Add("emblem-ok-symbolic", "", "Чек-лист", () => PrefixLines(_ => "☐ "));
+        Add("insert-link-symbolic", "", "Добавить ссылку", () => EditLink(window));
+        Add("insert-image-symbolic", "", "Добавить изображение", () => ChooseImage(window));
+        var scroll = Gtk.ScrolledWindow.New();
+        scroll.SetPolicy(Gtk.PolicyType.Automatic, Gtk.PolicyType.Never);
+        scroll.SetChild(toolbar);
+        return scroll;
     }
 
-    private static void Add(Gtk.Box row, string? icon, string label, string hint, Action action)
+    private void Add(string? icon, string label, string hint, Action action)
     {
         var button = icon is null ? Gtk.Button.NewWithLabel(label) : Gtk.Button.NewFromIconName(icon);
         button.AddCssClass("flat");
         button.TooltipText = hint;
         button.OnClicked += (_, _) => action();
-        row.Append(button);
+        toolbar.Append(button);
     }
 
     public void SetEditable(bool editable)

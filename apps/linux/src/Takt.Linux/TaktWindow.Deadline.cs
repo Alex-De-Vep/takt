@@ -4,10 +4,18 @@ using Takt.Core.Models;
 internal sealed partial class TaktWindow
 {
     private const string DeadlineTimeFormat = "HH:mm";
-    private readonly Gtk.Button deadlineButton = Gtk.Button.NewWithLabel("Назначить срок…");
+    private readonly Gtk.Button deadlineButton = Gtk.Button.New();
+    private readonly Gtk.Label deadlineLabel = Gtk.Label.New("");
 
     private Gtk.Widget CreateDeadlineButton()
     {
+        var content = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
+        var calendarIcon = Gtk.Image.NewFromIconName("takt-calendar-symbolic");
+        calendarIcon.SetPixelSize(20);
+        content.Append(calendarIcon);
+        deadlineLabel.SetEllipsize(Pango.EllipsizeMode.End);
+        content.Append(deadlineLabel);
+        deadlineButton.SetChild(content);
         deadlineButton.Halign = Gtk.Align.Start;
         deadlineButton.OnClicked += (_, _) => OpenDeadline();
         return deadlineButton;
@@ -15,9 +23,10 @@ internal sealed partial class TaktWindow
 
     private void LoadDeadline(Entity task)
     {
-        deadlineButton.Label = task.Deadline is { } deadline
-            ? $"Срок до {FormatDeadline(deadline)}…"
-            : "Назначить срок…";
+        string? date = task.Deadline is { } deadline ? FormatDeadline(deadline) : null;
+        deadlineLabel.Label_ = date ?? "";
+        deadlineLabel.Visible = date is not null;
+        deadlineButton.TooltipText = date is null ? "Назначить срок…" : $"Изменить срок — {date}";
     }
 
     private static string FormatDeadline(Deadline deadline)
@@ -150,6 +159,17 @@ internal sealed partial class TaktWindow
     private void CheckDeadline()
     {
         var task = CurrentTask ?? throw new InvalidOperationException("The deadline check requires an open task.");
+        void CheckListDeadline(string? expected)
+        {
+            var row = taskList.GetRowAtIndex(taskIds.IndexOf(task.Id));
+            if (row?.GetChild()?.GetFirstChild() is not Gtk.Box column || column.GetOrientation() != Gtk.Orientation.Vertical ||
+                column.GetFirstChild() is not Gtk.Label name || name.Label_ != task.Text("title") ||
+                (name.GetNextSibling() as Gtk.Label)?.Label_ != expected)
+                throw new InvalidOperationException("The task list did not show the current deadline below the title.");
+        }
+        if (deadlineLabel.Visible || deadlineButton.GetChild()?.GetFirstChild() is not Gtk.Image ||
+            deadlineButton.TooltipText != "Назначить срок…")
+            throw new InvalidOperationException("An unscheduled task did not show an icon-only calendar button.");
         var day = new DateOnly(2028, 2, 29);
         var (dialog, calendar, time) = CreateDeadlineDialog(task);
         SelectDeadlineDay(calendar, day);
@@ -163,6 +183,9 @@ internal sealed partial class TaktWindow
         var withDate = CurrentTask ?? throw new InvalidOperationException("Saving a deadline lost the open task.");
         if (withDate.Deadline is not { } dateOnly || dateOnly.LocalParts() != (day, (TimeOnly?)null))
             throw new InvalidDataException("The date-only deadline was not saved.");
+        if (!deadlineLabel.Visible || deadlineLabel.Label_ != FormatDeadline(dateOnly))
+            throw new InvalidOperationException("The saved deadline did not appear next to the calendar icon.");
+        CheckListDeadline(FormatDeadline(dateOnly));
 
         var timed = CreateDeadlineDialog(withDate);
         timed.Time.SetText("15:20");
@@ -173,11 +196,13 @@ internal sealed partial class TaktWindow
             throw new InvalidDataException("The timed deadline was not saved.");
         if (withTime.Placement != task.Placement || withTime.Text("focusDay") != task.Text("focusDay"))
             throw new InvalidDataException("A deadline changed the task's folder or Today status.");
+        CheckListDeadline(FormatDeadline(deadline));
 
         var clear = CreateDeadlineDialog(withTime).Dialog;
         clear.Response("clear");
         clear.Close();
         if (CurrentTask is not { Deadline: null })
             throw new InvalidDataException("The deadline was not removed.");
+        CheckListDeadline(null);
     }
 }

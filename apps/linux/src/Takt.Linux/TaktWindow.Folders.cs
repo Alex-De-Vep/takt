@@ -2,22 +2,20 @@ using Takt.Core.Models;
 
 internal sealed partial class TaktWindow
 {
+    private readonly Gtk.Button taskPlacementButton = Gtk.Button.New();
     private readonly Gtk.Label taskPlacementLabel = Gtk.Label.New("");
     private Gtk.PopoverMenu? folderContextMenu;
 
-    private IEnumerable<Entity> FoldersByName => library.Folders
-        .OrderBy(folder => folder.Text("name"), StringComparer.CurrentCultureIgnoreCase)
-        .ThenBy(folder => folder.Id, StringComparer.Ordinal);
-
-    private void AppendTaskPlacement(Gtk.Box editor)
+    private static void ConfigureFolderButton(Gtk.Button button, Gtk.Label name, Action choose)
     {
-        var button = Gtk.Button.New();
-        taskPlacementLabel.SetXalign(0);
-        taskPlacementLabel.SetEllipsize(Pango.EllipsizeMode.End);
-        button.SetChild(taskPlacementLabel);
-        button.TooltipText = "Переместить задачу в папку";
-        button.OnClicked += (_, _) => PickTaskPlacement();
-        editor.Append(button);
+        var content = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
+        content.Append(Gtk.Image.NewFromIconName("folder-symbolic"));
+        name.SetEllipsize(Pango.EllipsizeMode.End);
+        name.SetMaxWidthChars(24);
+        content.Append(name);
+        button.Halign = Gtk.Align.Start;
+        button.SetChild(content);
+        button.OnClicked += (_, _) => choose();
     }
 
     private void UpdateTaskPlacement(Entity? task)
@@ -26,7 +24,8 @@ internal sealed partial class TaktWindow
         string location = library.Location(task);
         string name = Sections.FirstOrDefault(item => item.Id == location).Label ??
             library.Folders.FirstOrDefault(folder => folder.Id == location)?.Text("name") ?? "Папка";
-        taskPlacementLabel.Label_ = $"Папка: {name}";
+        taskPlacementLabel.Label_ = name;
+        taskPlacementButton.TooltipText = $"Переместить задачу из «{name}»";
     }
 
     private void PickTaskPlacement()
@@ -39,7 +38,7 @@ internal sealed partial class TaktWindow
     {
         string location = library.Location(task);
         var destinations = Sections.Where(item => item.Id is "inbox" or "week" or "month")
-            .Concat(FoldersByName.Select(folder => (folder.Id, folder.Text("name") ?? "Папка", "folder-symbolic")))
+            .Concat(library.Folders.Select(folder => (folder.Id, folder.Text("name") ?? "Папка", "folder-symbolic")))
             .ToList();
 
         var dialog = Adw.MessageDialog.New(window, "Переместить задачу", "Выберите основную папку задачи.");
@@ -100,9 +99,17 @@ internal sealed partial class TaktWindow
         CloseFolderContextMenu();
 
         var entries = Gio.Menu.New();
+        entries.Append("Ярлыки…", "folder.labels");
         entries.Append("Переименовать…", "folder.rename");
         entries.Append("Удалить…", "folder.delete");
         var actions = Gio.SimpleActionGroup.New();
+        var labels = Gio.SimpleAction.New("labels", null);
+        labels.OnActivate += (_, _) =>
+        {
+            CloseFolderContextMenu();
+            OpenFolderLabels(id);
+        };
+        actions.AddAction(labels);
         var rename = Gio.SimpleAction.New("rename", null);
         rename.OnActivate += (_, _) =>
         {
@@ -230,11 +237,18 @@ internal sealed partial class TaktWindow
         if (folders.GetRowAtIndex(0)?.GetHeader() is not Gtk.Label { Label_: "Задачи" } ||
             empty?.GetHeader() is not Gtk.Label { Label_: "Мои папки" } || empty.GetSelectable())
             throw new InvalidOperationException("The sidebar groups or the empty folder hint are missing.");
-        var source = TaskRules.CreateFolder("Исходная папка", 1);
-        var destination = TaskRules.CreateFolder("Папка назначения", 0);
+        var source = TaskRules.CreateFolder("Январь", 5);
         var task = TaskRules.CreateTask("Проверка переноса", source.Id);
         task.Fields!["focusDay"] = Wire.Value("9999-12-31");
-        Apply([source, destination, task]);
+        Apply([source, task]);
+        CreateFolder();
+        var create = FolderDialog("Новая папка");
+        ((Gtk.Entry)create.ExtraChild!).SetText("Папка назначения");
+        create.Response("create");
+        create.Close();
+        var destination = library.Folders.Single(folder => folder.Id == section);
+        if (destination.Number("sortOrder") != 6 || folderIds.Last() != destination.Id)
+            throw new InvalidOperationException("Creating a folder did not append it after the highest stored order.");
 
         Refresh();
         var firstFolder = folders.GetRowAtIndex(Sections.Length + NoteSections.Length);
@@ -242,7 +256,7 @@ internal sealed partial class TaktWindow
             throw new InvalidOperationException("The custom folder group does not start at the expected row.");
         ActivateFolderRow(firstFolder);
         if (section != source.Id)
-            throw new InvalidOperationException("The sidebar used the stored order instead of sorting folders by name.");
+            throw new InvalidOperationException("The sidebar did not show folders in stored order.");
         if (OpenFolderContextMenu(folders.GetRowAtIndex(0)!))
             throw new InvalidOperationException("A system section has a custom-folder context menu.");
         OpenTask(task.Id);
@@ -263,17 +277,17 @@ internal sealed partial class TaktWindow
 
         var target = folders.GetRowAtIndex(folderIds.IndexOf(destination.Id))!;
         if (!OpenFolderContextMenu(target, new Gdk.Rectangle { X = 16, Y = 12, Width = 1, Height = 1 }) ||
-            folderContextMenu is not { } menu || menu.GetMenuModel()?.GetNItems() != 2 || !menu.ActivateAction("folder.rename", null))
-            throw new InvalidOperationException("The folder context menu did not offer only rename and delete.");
+            folderContextMenu is not { } menu || menu.GetMenuModel()?.GetNItems() != 3 || !menu.ActivateAction("folder.rename", null))
+            throw new InvalidOperationException("The folder context menu did not offer labels, rename and delete.");
         var rename = FolderDialog("Переименовать папку");
         ((Gtk.Entry)rename.ExtraChild!).SetText("  Архив  ");
         rename.Response("save");
         rename.Close();
         var folder = library.Folders.Single(item => item.Id == destination.Id);
-        if (folderIds[Sections.Length + NoteSections.Length] != folder.Id || folder.Text("name") != "Архив" ||
-            library.Folders.Single(item => item.Id == source.Id).Number("sortOrder") != 1 ||
-            folder.Number("sortOrder") != 0 || section != source.Id)
-            throw new InvalidOperationException("Renaming via the context menu did not sort the correct row independently of stored order.");
+        if (folderIds.Last() != folder.Id || folder.Text("name") != "Архив" ||
+            library.Folders.Single(item => item.Id == source.Id).Number("sortOrder") != 5 ||
+            folder.Number("sortOrder") != 6 || section != source.Id)
+            throw new InvalidOperationException("Renaming a folder changed its position, stored order or the open section.");
 
         OpenSection(folder.Id);
         if (!OpenFolderContextMenu(folders.GetSelectedRow()!) || folderContextMenu is not { } deleteMenu ||
@@ -289,7 +303,7 @@ internal sealed partial class TaktWindow
 
         Apply(TaskRules.DeleteTask(library, recovered));
         DeleteFolder(library.Folders.Single(item => item.Id == source.Id));
-        Console.WriteLine("GTK workspace checked alphabetical folders, row context actions, and task placement.");
+        Console.WriteLine("GTK workspace checked folder creation order, row context actions, and task placement.");
 
         static Adw.MessageDialog FolderDialog(string heading)
         {

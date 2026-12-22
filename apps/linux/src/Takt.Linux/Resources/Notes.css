@@ -37,13 +37,25 @@
     color: white;
 }
 
+.note-mode-switch > button:checked {
+    background-color: #eee7fa;
+    color: #7650b5;
+}
+
+.takt-dark .note-mode-switch > button:checked {
+    background-color: #3d2d58;
+    color: #b79bea;
+}
+
 .note-accent,
+.note-pin-active,
 .note-restore,
 .takt-notes .note-mode-switch > button:checked {
     color: @takt_note_action_light;
 }
 
 .takt-notes .note-mode-switch > button:checked,
+.note-pin-active,
 .note-restore {
     background-color: alpha(@takt_note_selection_light, 0.26);
 }
@@ -60,7 +72,13 @@
 }
 
 .takt-dark .note-accent,
+.takt-dark .note-pin-active,
 .takt-dark .note-restore,
 .takt-dark.takt-notes .note-mode-switch > button:checked {
     color: @takt_note_control_dark;
+}
+
+.takt-note-formatting > button {
+    min-width: 22px;
+    padding: 3px;
 }

@@ -26,7 +26,7 @@ internal sealed partial class TaktWindow
     {
         var vault = new LinuxCredentialVault(store.DeviceIdAsync().GetAwaiter().GetResult(), app.GetApplicationId()!);
         return (new CloudSync(store, new ApiClient(SyncHttp), vault, notesAvailable ? noteStore : null,
-            deviceName: Environment.MachineName + " (Linux)"), vault);
+            deviceName: Environment.MachineName + " (Linux)") { FolderLabelsEnabled = true }, vault);
     }
 
     private Gtk.Widget CreateSyncStatus()
@@ -200,6 +200,7 @@ internal sealed partial class TaktWindow
             if (!closeAfterSync && SaveDraft())
             {
                 ReloadNotes();
+                ReloadFolderLabels();
                 Refresh();
                 LoadEditor();
                 UpdateVisiblePane();
@@ -289,6 +290,7 @@ internal sealed partial class TaktWindow
         section = "inbox";
         selectedTask = null;
         selectedNote = null;
+        labelFilter = null;
         SetNotesMode(false);
         editing = false;
         ResetCompletedPanel();

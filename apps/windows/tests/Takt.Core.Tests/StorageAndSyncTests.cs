@@ -114,6 +114,60 @@ public sealed class StorageAndSyncTests : IAsyncLifetime
         var error = await Assert.ThrowsAsync<ApiException>(() => new CloudSync(store, api, new FixtureVault()).SynchronizeAsync());
         Assert.Equal("sign_in_required", error.Code); Assert.Single(api.RefreshOperations);
     }
+
+    [Fact]
+    public async Task FolderLabelSyncRetriesConflictsAndKeepsAssignmentsEditedDuringTheRequest()
+    {
+        await Connect();
+        string workspace = TaskRulesTests.Profile.Workspace;
+        string folder = Wire.Id();
+        var task = new FolderLabelTarget("task", Wire.Id());
+        var note = new FolderLabelTarget("note", Wire.Id());
+        var archive = await store.EditFolderLabelsAsync(workspace, labels => labels.Save(folder, null, "Review", 0x3584E4, task));
+        var review = Assert.Single(archive.Options(folder, []));
+        var remoteLabel = new FolderLabel(Wire.Id(), folder, "Waiting", 0x009977);
+        string? revision = null;
+        var state = Wire.Value(new { labels = Array.Empty<FolderLabel>(), assignments = Array.Empty<object>() });
+        int writes = 0;
+        var api = new FakeApi
+        {
+            FolderLabels = async body =>
+            {
+                if (body is null) return new { revision, state };
+                var request = Wire.Value(body);
+                var baseRevision = request.GetProperty("baseRevision");
+                Assert.Equal(revision, baseRevision.GetString());
+                if (++writes == 1)
+                {
+                    Assert.Equal(JsonValueKind.Null, baseRevision.ValueKind);
+                    revision = new string('a', 64);
+                    state = Wire.Value(new { labels = new[] { remoteLabel }, assignments = Array.Empty<object>() });
+                    throw new ApiException(409, "folder_labels_conflict");
+                }
+                state = request.GetProperty("state");
+                revision = new string(writes == 2 ? 'b' : 'c', 64);
+                if (writes == 2) await store.EditFolderLabelsAsync(workspace, current => current.Toggle(review.Id, note, folder));
+                return new { revision, state };
+            }
+        };
+        var sync = new CloudSync(store, api, new FixtureVault()) { FolderLabelsEnabled = true };
+        await sync.SynchronizeAsync();
+        Assert.Equal(3, writes);
+        Assert.Equal(2, state.GetProperty("labels").GetArrayLength());
+        Assert.Equal(2, state.GetProperty("assignments").GetArrayLength());
+        await sync.SynchronizeAsync();
+        Assert.Equal(3, writes);
+
+        store.Dispose();
+        store = new(Path.Combine(directory, "tasks.sqlite"));
+        await store.InitializeAsync();
+        var persisted = await store.ReadFolderLabelsAsync(workspace);
+        Assert.True(persisted.HasLabel(task, review.Id));
+        Assert.True(persisted.HasLabel(note, review.Id));
+        Assert.True(persisted.Contains(remoteLabel.Id));
+        Assert.True((await store.ReadFolderLabelsAsync("local")).IsEmpty);
+    }
+
     private sealed class FixtureVault : ICredentialVault
     {
         public string Seal(string scope, string plaintext) => "sealed-" + plaintext;
@@ -125,13 +179,15 @@ public sealed class StorageAndSyncTests : IAsyncLifetime
         public bool Revoke { get; init; }
         public bool Recoverable { get; init; } = true;
         public Snapshot? LoginSnapshot { get; init; }
+        public Func<object?, Task<object>>? FolderLabels { get; init; }
         public List<string?> RefreshOperations { get; } = [];
-        public Task<T> SendAsync<T>(string origin, string path, object? body = null, string? token = null, CancellationToken cancellation = default)
+        public async Task<T> SendAsync<T>(string origin, string path, object? body = null, string? token = null, CancellationToken cancellation = default)
         {
             object response;
             switch (path)
             {
-                case "/v1/config": response = new Config(1, DateTimeOffset.UtcNow, new(RefreshOperationVersion: Recoverable ? 1 : null)); break;
+                case "/v1/config": response = new Config(1, DateTimeOffset.UtcNow,
+                    new(RefreshOperationVersion: Recoverable ? 1 : null, FolderLabelsVersion: FolderLabels is null ? null : 1)); break;
                 case "/v1/auth/login" when LoginSnapshot is not null: response = new Tokens("fixture-access", "fixture-refresh", 900); break;
                 case "/v1/me" when LoginSnapshot is not null: response = new Account(TaskRulesTests.Profile.Email, TaskRulesTests.LibraryId); break;
                 case "/v1/sync/snapshot" when LoginSnapshot is not null: response = LoginSnapshot; break;
@@ -141,9 +197,12 @@ public sealed class StorageAndSyncTests : IAsyncLifetime
                     if (Revoke) throw new ApiException(401, "unauthorized");
                     response = new Tokens("fixture-access", "fixture-successor", 900); break;
                 case "/v1/sync/changes?cursor=0": response = new ChangePage(TaskRulesTests.LibraryId, [], "0", false); break;
+                case "/v1/folder-labels" when FolderLabels is not null: response = await FolderLabels(body); break;
                 default: throw new InvalidOperationException("Unexpected test request: " + path);
             }
-            return Task.FromResult(JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(response, Wire.Json), Wire.Json)!);
+            return JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(response, Wire.Json), Wire.Json)!;
         }
+        public Task<T> PutAsync<T>(string origin, string path, object body, string? token = null, CancellationToken cancellation = default) =>
+            SendAsync<T>(origin, path, body, token, cancellation);
     }
 }

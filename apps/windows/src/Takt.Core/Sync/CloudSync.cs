@@ -22,6 +22,7 @@ public sealed partial class CloudSync(PlannerStore store, IApiClient api, ICrede
     private Capabilities? capabilities;
     private DateTimeOffset retryAfter;
     public bool NotesEnabled { get; set; } = notes is not null;
+    public bool FolderLabelsEnabled { get; init; }
     public long ClockOffset { get; private set; }
     public async Task LoginAsync(string address, string email, string password, bool initializeEmpty,
         IReadOnlyList<Entity>? initialTasks = null, CancellationToken ct = default, bool copyLocalTasks = false)
@@ -129,6 +130,8 @@ public sealed partial class CloudSync(PlannerStore store, IApiClient api, ICrede
                     await notes.ErrorAsync(profile.Workspace, NoteSync.FailureReason(e));
                 }
             }
+            if (FolderLabelsEnabled && capabilities is { FolderLabelsVersion: 1 } limits)
+                await SynchronizeFolderLabelsAsync(profile, Math.Clamp(limits.MaxRequestBytes, 1, 4 * 1024 * 1024), ct);
         }
         catch (ApiException e) { RateLimit(e); throw; }
         finally { network.Release(); }
