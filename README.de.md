@@ -13,7 +13,7 @@
 
 Takt vereint Aufgaben, Tagesplanung und Kalender auf macOS und Android. Auf dem Mac kannst du deine Aufgaben ohne Konto auf dem Gerät speichern. Aktiviere die Cloud-Synchronisierung, um auf Android weiterzuarbeiten.
 
-[Funktionen](#funktionen) · [KI-Chat auf macOS](#ki-chat-auf-macos) · [Erste Schritte](#erste-schritte-auf-macos) · [Aus dem Quellcode bauen](#aus-dem-quellcode-bauen)
+[Funktionen](#funktionen) · [KI-Chat auf macOS](#ki-chat-auf-macos) · [Erste Schritte](#erste-schritte-auf-macos) · [Aus dem Quellcode bauen](#aus-dem-quellcode-bauen) · [Lizenz](#lizenz)
 
 ![Takt mit Ordnern, Aufgabeneditor, Teilaufgaben und Kalender auf macOS](docs/screenshots/workspace-light-en.png)
 
@@ -140,6 +140,10 @@ In den Release-Notizen steht, welche Tests ausgeführt wurden.
 
 ## Lizenz
 
-Takt steht unter der [Apache License 2.0](LICENSE). Hinweise zur Urheberschaft stehen in [NOTICE](NOTICE).
+Die [Takt Source Available License 1.0](LICENSE) erlaubt dir, offizielle Versionen privat und beruflich zu nutzen, den Quellcode zu studieren, Takt lokal zu kompilieren und zu testen sowie Änderungen für Takt vorzuschlagen.
+
+Um Material unter dieser Lizenz in einem anderen Projekt zu verwenden oder Takt weiterzugeben, brauchst du vorab eine schriftliche Erlaubnis. Das gilt auch für kostenlose und interne Projekte. [Wende dich über GitHub Issues an Alex-De-Vep](https://github.com/Alex-De-Vep/takt/issues) und beschreibe, welches Material du wofür verwenden möchtest.
+
+Bereits unter Apache 2.0 veröffentlichtes Material darfst du weiterhin zu den Bedingungen von Apache 2.0 verwenden. Für Komponenten Dritter gelten deren eigene Lizenzen. Einzelheiten stehen in [NOTICE](NOTICE).
 
 Entwickelt von [Alex-De-Vep](https://github.com/Alex-De-Vep).
