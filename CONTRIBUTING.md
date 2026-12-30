@@ -8,6 +8,10 @@
 
 Крупную функцию лучше сначала обсудить в Issue, чтобы согласовать поведение и объём работы.
 
+## Лицензия на вклад в проект
+
+Вы можете сделать форк, собрать Takt локально и предложить правки через pull request. Перед отправкой прочитайте [раздел 5 лицензии](LICENSE). Вы сохраняете права на свой вклад и разрешаете включать его в Takt, изменять и распространять в составе проекта и официальных сборок. Присылайте только материалы, на которые у вас есть необходимые права. Для сторонних материалов укажите источник и приложите их лицензионные уведомления.
+
 ## Изменения кода
 
 Клиенты находятся в `apps/`. Для работы с синхронизацией используйте [описание протокола](docs/sync-api/API.md) и [снимок OpenAPI](docs/sync-api/openapi.json). Сервер разрабатывается в закрытом репозитории [takt-server](https://github.com/Alex-De-Vep/takt-server). Сообщения коммитов пишите на английском.
@@ -34,3 +38,7 @@
 ## English
 
 Please open an issue with the app version, platform and OS version, reproduction steps and expected behavior. Use fictional data in screenshots. Keep pull requests focused, update both translations and document exactly what you verified. Source comments are in Russian. Use English commit messages. The default macOS verification step compiles the app and test sources without executing tests. Never use personal calendars for automated checks.
+
+### Licensing your contribution
+
+You can fork the repository, build Takt locally and propose changes in a pull request. Read [section 5 of the license](LICENSE) before submitting. You keep ownership of your contribution and allow the maintainer to include, modify and distribute it as part of Takt and its official builds. Submit only material you have the right to contribute. Identify the source of any third-party material and include its license notices.

@@ -13,7 +13,7 @@
 
 Takt brings tasks, rich notes, a focused daily list, and your calendar together on macOS and Android. On macOS, tasks and notes can stay on your device. Connect a Takt account to sync them between Mac and Android.
 
-[Features](#features) · [Notes](#notes) · [Folder labels on macOS](#folder-labels-on-macos) · [AI chat on macOS](#ai-chat-on-macos) · [Getting started](#getting-started) · [Build](#build)
+[Features](#features) · [Notes](#notes) · [Folder labels on macOS](#folder-labels-on-macos) · [AI chat on macOS](#ai-chat-on-macos) · [Getting started](#getting-started) · [Build](#build) · [License](#license)
 
 ![Tasks with folders, a task editor, subtasks and the calendar panel](docs/screenshots/workspace-light-en.png)
 
@@ -160,6 +160,10 @@ Compiling tests does not mean they have passed. Check the release notes for the 
 
 ## License
 
-Licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for attribution.
+The [Takt Source Available License 1.0](LICENSE) lets you use official builds at home and at work, study the source, build and test Takt locally, and propose changes to Takt.
+
+Reusing material covered by this license in another project or redistributing Takt requires prior written permission, even for free or internal projects. [Request permission from Alex-De-Vep](https://github.com/Alex-De-Vep/takt/issues) with a description of the material and your intended use.
+
+Previously published Apache 2.0 material remains available under Apache 2.0. Third-party components retain their own licenses. See [NOTICE](NOTICE).
 
 Created by [Alex-De-Vep](https://github.com/Alex-De-Vep).

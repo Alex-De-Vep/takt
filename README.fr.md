@@ -13,7 +13,7 @@
 
 Takt réunit vos tâches, vos priorités du jour et votre calendrier sur macOS et Android. Sur macOS, vous pouvez conserver vos tâches sur votre appareil sans compte. Activez la synchronisation en ligne pour retrouver vos tâches sur Android.
 
-[Fonctionnalités](#fonctionnalités) · [Assistant IA sur macOS](#assistant-ia-sur-macos) · [Premiers pas](#premiers-pas-sur-macos) · [Compiler depuis les sources](#compiler-depuis-les-sources)
+[Fonctionnalités](#fonctionnalités) · [Assistant IA sur macOS](#assistant-ia-sur-macos) · [Premiers pas](#premiers-pas-sur-macos) · [Compiler depuis les sources](#compiler-depuis-les-sources) · [Licence](#licence)
 
 ![Takt sur macOS avec les dossiers, l’éditeur de tâches, les sous-tâches et le calendrier](docs/screenshots/workspace-light-en.png)
 
@@ -140,6 +140,10 @@ Les notes de version indiquent les tests qui ont été exécutés.
 
 ## Licence
 
-Takt est distribué sous la [licence Apache 2.0](LICENSE). Les mentions d’attribution figurent dans [NOTICE](NOTICE).
+La [Takt Source Available License 1.0](LICENSE) vous permet d’utiliser les versions officielles à titre personnel et professionnel, d’étudier le code source, de compiler et de tester Takt en local et de proposer des modifications pour Takt.
+
+La réutilisation de contenus couverts par cette licence dans un autre projet ou la redistribution de Takt exige une autorisation écrite préalable, même pour les projets gratuits ou internes. [Contactez Alex-De-Vep via GitHub Issues](https://github.com/Alex-De-Vep/takt/issues) en précisant les contenus concernés et l’usage prévu.
+
+Les contenus déjà publiés sous licence Apache 2.0 restent disponibles selon ses conditions. Les composants tiers conservent leurs propres licences. Consultez le fichier [NOTICE](NOTICE).
 
 Créé par [Alex-De-Vep](https://github.com/Alex-De-Vep).
