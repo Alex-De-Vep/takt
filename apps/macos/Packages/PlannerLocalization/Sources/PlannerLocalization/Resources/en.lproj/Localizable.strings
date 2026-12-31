@@ -872,3 +872,32 @@
 "Задач: %d · Заметок: %d" = "Tasks: %d · Notes: %d";
 "Заметка сохранена" = "Note saved";
 "Сохранить как заметку" = "Save as a note";
+
+/* Local transcription */
+"Локальная расшифровка" = "Local Transcription";
+"Локально" = "Locally";
+"Установлено" = "Installed";
+"Язык расшифровки" = "Transcription language";
+"Локальная расшифровка · %d%%" = "Local transcription · %d%%";
+"Загрузить пакет · %d МБ" = "Download Pack · %d MB";
+"Установите языковой пакет в настройках помощника." = "Install the language pack in Assistant settings.";
+"Не удалось распознать аудио на этом Mac. Проверьте запись и повторите попытку." = "Couldn’t transcribe this audio on your Mac. Check the recording and try again.";
+"Не удалось установить языковой пакет. Проверьте подключение и свободное место." = "Couldn’t install the language pack. Check your connection and free disk space.";
+"Локально · нужен пакет" = "Locally · download required";
+"Языковые пакеты…" = "Language Packs…";
+"Языковые пакеты" = "Language Packs";
+"Выберите язык из установленного пакета в настройках помощника." = "Choose a language from an installed pack in Assistant settings.";
+"Не удалось открыть список языковых пакетов." = "Could not open the list of language packs.";
+"Языковой пакет повреждён. Загрузите его заново." = "This language pack is damaged. Download it again.";
+"Не удалось удалить языковой пакет." = "Could not remove the language pack.";
+"Узбекский (латиница и русский)" = "Uzbek (Latin and Russian)";
+"TinyASR от Telegram работает на этом Mac. Интернет нужен только для загрузки языковых пакетов. Аудио остаётся на устройстве." = "TinyASR by Telegram runs on this Mac. Only language pack downloads require internet access. Audio stays on this device.";
+"Пакетов установлено: %d" = "Installed packs: %d";
+"Языки в одной строке загружаются вместе. После загрузки выберите язык записи в настройках." = "Languages on the same row download together. After downloading a pack, select the recording language in settings.";
+"Поиск языка" = "Search languages";
+"Язык не найден" = "No matching language";
+"Удалить языковой пакет?" = "Remove language pack?";
+"Записи и готовые расшифровки сохранятся." = "Your recordings and completed transcripts will be kept.";
+"Арабский (левантийский)" = "Arabic (Levantine)";
+"Арабский (Персидский залив)" = "Arabic (Gulf)";
+"Курдский (курманджи)" = "Kurdish (Kurmanji)";

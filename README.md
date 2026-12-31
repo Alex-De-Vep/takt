@@ -37,7 +37,7 @@ Takt brings tasks, rich notes, a focused daily list, and your calendar together 
 Open **All Notes** in the Mac sidebar or the **Notes** tab on Android. Notes support formatted text, lists, checklists, links, and images. Pin a note to keep it at the top. Move it between folders, or send it to **Recently Deleted**, where it can be restored for up to 30 days.
 
 - **On Mac:** pasted content adopts the note’s font, size, and color while keeping supported formatting and links. Use the folder picker above the title or drag the note onto a folder in the sidebar.
-- **Recordings:** record a voice note on either platform. On Mac, you can also record a browser call. Takt keeps the audio on your device until you approve sending it to your selected transcription provider.
+- Record voice notes on Mac and Android. On Mac, you can also record a call from a Chrome tab.
 - **Cloud sync:** sign in to the same Takt account on both devices. Shared rich notes require Takt Server 0.1.4 or later. Check sync status at the bottom of the Mac sidebar. On Android, tap the warning in the Tasks or Notes header for details and a retry.
 
 ## Folder labels on macOS
@@ -48,6 +48,16 @@ Create color-coded labels in your own folders to organize tasks and notes, such 
 - Labels appear on cards in the list. Choose a label under **Labels** above the list to show matching cards, or choose **All Items** to see every card again.
 - Labels stay on tasks and notes when you move them between folders. Right-click the original folder in the sidebar and select **Labels…** to rename, recolor, or delete a label.
 - Labels work offline and sync across Macs that support label sync and are signed in to the same Takt account. Sync includes names, colors, and assignments and requires Takt Server 0.1.10 or later.
+
+## Offline transcription on macOS
+
+Takt uses TinyASR to transcribe voice notes and recorded calls on your Mac. Once you download a language pack, you can work offline without an API key.
+
+1. Open **Settings → Assistant → Local Transcription → Language Packs…** and download the pack for your recording.
+2. Choose the **Transcription language** and check that **Transcription Model** is set to **Locally**.
+3. Click **Transcribe** on the recording card. Review the text and click **Insert into note** to append it.
+
+Audio stays on your Mac. If you sync the note, the text you insert syncs with it.
 
 ## AI chat on macOS
 
@@ -130,7 +140,7 @@ Tasks and notes are available on your device. When you enable cloud sync, the ap
 
 [macOS](apps/macos/README.md) · [Android](apps/android/README.md) · [Windows (planned)](apps/windows/README.md)
 
-Requires macOS 26+, Xcode 26 with Swift 6.2 support, Command Line Tools and Python 3 for helper scripts. The localization package is included.
+Requires macOS 26+, Xcode 26 with Swift 6.2 support, Command Line Tools and Python 3 for helper scripts. The localization package is included. The first build of [TinyASR](shared/tinyasr/README.md) also requires Git, internet access and a current stable Rust compiler.
 
 Open `apps/macos/Planner.xcodeproj`, select **Planner → My Mac**, and run with **⌘R**.
 

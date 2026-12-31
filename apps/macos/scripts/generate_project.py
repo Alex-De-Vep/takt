@@ -45,7 +45,16 @@ localization_product = add("localization-product", "XCSwiftPackageProductDepende
 localization_build = add("localization-link", "PBXBuildFile", productRef=localization_product)
 shared_widget_group = add("widget-shared-sources", "PBXFileSystemSynchronizedRootGroup",
                           path="TodayWidgetShared", sourceTree="<group>")
-groups = [shared_widget_group]
+speech_resources = []
+speech_build_files = []
+for filename in ("TinyASRModels.json", "TinyASRNotices.txt"):
+    ref = add(filename, "PBXFileReference", lastKnownFileType="text.json" if filename.endswith(".json") else "text",
+              path=filename, sourceTree="<group>")
+    speech_resources.append(ref)
+    speech_build_files.append(add(filename + "-resource", "PBXBuildFile", fileRef=ref))
+speech_group = add("tinyasr", "PBXGroup", name="TinyASR", children=speech_resources, path="../../shared/tinyasr",
+                   sourceTree="<group>")
+groups = [shared_widget_group, speech_group]
 products = []
 targets = []
 widget_targets = ("TodayWidget", "QuickActionsWidget")
@@ -67,8 +76,13 @@ for name, product_type, extension in (
         "GENERATE_INFOPLIST_FILE": "YES", "MARKETING_VERSION": "0.3.49", "CURRENT_PROJECT_VERSION": "133", "ARCHS": "arm64",
         "LD_RUNPATH_SEARCH_PATHS": ["$(inherited)", "@executable_path/../Frameworks", "@loader_path/../Frameworks"],
     }
+    if name in ("Planner", "PlannerTests"):
+        settings["SWIFT_INCLUDE_PATHS"] = ["$(inherited)", "$(SRCROOT)/../../shared/tinyasr/include"]
     if name == "Planner":
-        settings.update(PRODUCT_NAME=product_name, PRODUCT_MODULE_NAME=name,
+        settings.update(OTHER_LDFLAGS=["$(inherited)", "-ltinyasr", "-lz"],
+                        LIBRARY_SEARCH_PATHS=["$(inherited)", "$(SRCROOT)/.build/TinyASR"],
+                        ENABLE_USER_SCRIPT_SANDBOXING="NO",
+                        PRODUCT_NAME=product_name, PRODUCT_MODULE_NAME=name,
                         PRODUCT_BUNDLE_IDENTIFIER="$(PLANNER_APP_BUNDLE_IDENTIFIER)",
                         SWIFT_ACTIVE_COMPILATION_CONDITIONS="$(inherited) $(PLANNER_EXTRA_SWIFT_FLAGS)",
                         CODE_SIGN_ENTITLEMENTS="$(PLANNER_APP_ENTITLEMENTS)", ENABLE_APP_SANDBOX="YES",
@@ -95,6 +109,12 @@ for name, product_type, extension in (
               for kind in ("Sources", "Frameworks", "Resources")]
     if name == "Planner":
         objects[identifier(f"{name}-Frameworks")]["files"] = [localization_build]
+        objects[identifier(f"{name}-Resources")]["files"] = speech_build_files
+        phases.insert(0, add("tinyasr-build", "PBXShellScriptBuildPhase", name="Build TinyASR for Apple Silicon",
+                             buildActionMask=2147483647, files=[], runOnlyForDeploymentPostprocessing=0,
+                             inputPaths=["$(SRCROOT)/../../shared/tinyasr/build.py", "$(SRCROOT)/../../shared/tinyasr/include/tinyasr.h"],
+                             outputPaths=["$(SRCROOT)/.build/TinyASR/libtinyasr.a"], shellPath="/bin/sh",
+                             shellScript='exec /usr/bin/python3 "$SCRIPT_INPUT_FILE_0" --target aarch64-apple-darwin --output "$SCRIPT_OUTPUT_FILE_0"'))
     dependencies = []
     target_dependencies = {"Planner": widget_targets, "PlannerTests": ("Planner",), "PlannerUITests": ("Planner",)}
     for dependency in target_dependencies.get(name, ()):

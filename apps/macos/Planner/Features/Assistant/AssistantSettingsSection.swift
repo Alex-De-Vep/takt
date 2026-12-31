@@ -81,6 +81,8 @@ struct AssistantSettingsSection: View {
             AssistantModelVisibilityEditor(service: assistant, preferences: preferences)
         }
 
+        LocalTranscriptionSection(settings: preferences.localSpeech)
+
         Section(strings["Активные модели"]) {
             LabeledContent(strings["Модель чата"]) {
                 AssistantChatModelMenu(service: assistant, preferences: preferences)

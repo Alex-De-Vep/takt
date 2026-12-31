@@ -26,7 +26,9 @@ import Testing
         defer { window.close() }
 
         preferences.assistantSettingsRequest = UUID()
-        for _ in 0..<30 where preferences.assistantSettingsRequest != nil {
+        // SwiftUI can consume the request before AppKit has populated the sidebar.
+        for _ in 0..<30 where preferences.assistantSettingsRequest != nil || settingsSidebar(in: host) == nil {
+            host.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(50))
         }
         #expect(preferences.assistantSettingsRequest == nil)

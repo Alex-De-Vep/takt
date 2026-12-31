@@ -53,6 +53,11 @@ final class NoteVoiceRecording {
         var parts: [Part]
         var remoteCleanupFailed = false
 
+        // Сохраняем совместимость с завершёнными расшифровками прошлых версий.
+        var usesWholeRecording: Bool {
+            parts.count == 1 && parts[0].text != nil && parts[0].depth == 0
+        }
+
         init(sourceID: String, plan: NoteCallAudio.TranscriptionPlan) {
             self.sourceID = sourceID
             sampleRate = plan.sampleRate
@@ -120,6 +125,8 @@ final class NoteVoiceRecording {
     }
     private(set) var transcriptPreviews: [TranscriptPreview] = []
     private(set) var transcribing: Set<UUID> = []
+    private(set) var localProgress: [UUID: Int] = [:]
+    @ObservationIgnored private var localTasks: [UUID: Task<Void, Never>] = [:]
     private(set) var transcriptionProgress: [UUID: (part: Int, total: Int)] = [:]
     private(set) var errors: [UUID: String] = [:]
     private(set) var transcriptionIssues: [UUID: TranscriptionIssue] = [:]
@@ -144,7 +151,9 @@ final class NoteVoiceRecording {
             draft.saved = note.hasVoiceTranscript(draft.id)
             if !draft.saved, let data = try? Data(contentsOf: draft.checkpointFile),
                let checkpoint = try? JSONDecoder().decode(Checkpoint.self, from: data),
-               let plan = try? NoteCallAudio.TranscriptionPlan(file), checkpoint.matches(plan) {
+               let plan = try? NoteCallAudio.TranscriptionPlan(file, framesPerPart:
+                   checkpoint.usesWholeRecording ? .max : NoteCallAudio.framesPerPiece),
+               checkpoint.matches(plan) {
                 draft.checkpoint = checkpoint
                 if draft.hasTranscript && checkpoint.remoteCleanupFailed {
                     errors[draft.id] = "Не удалось удалить загруженный файл из GigaChat."
@@ -359,7 +368,10 @@ final class NoteVoiceRecording {
         if preparingNoteID == noteID { discardedWhilePreparing = true }
         if microphoneNoteID == noteID { stop() }
         if browserCall?.noteID == noteID { browserCall?.finishForTermination() }
-        for draft in drafts(for: noteID) { discard(draft.id) }
+        for draft in drafts(for: noteID) {
+            cancelLocal(draft.id)
+            discard(draft.id)
+        }
         recordingErrors[noteID] = nil
     }
 
@@ -382,6 +394,8 @@ final class NoteVoiceRecording {
 
     private func removeCheckpoint(_ draft: Draft) {
         try? FileManager.default.removeItem(at: draft.checkpointFile)
+        // Удаляем остаток старой незавершённой операции вместе с записью.
+        try? FileManager.default.removeItem(at: draft.file.appendingPathExtension("local-job.json"))
     }
 
     private func saveCheckpoint(_ checkpoint: Checkpoint, for recordingID: UUID) throws {
@@ -412,6 +426,63 @@ final class NoteVoiceRecording {
 
     func transcribe(_ recordingID: UUID, store: NoteStore, profile: AssistantGatewayProfile, modelID: String,
                     transport: AssistantGatewayHTTP, strings: Translations = .init(language: .russian)) async {
+        await runTranscription(recordingID, store: store, strings: strings) { _ in
+            try await transcribeRecording(recordingID, profile: profile, modelID: modelID, transport: transport)
+        }
+    }
+
+    func startLocal(_ id: UUID, store: NoteStore, settings: LocalSpeechSettings, strings: Translations) {
+        guard settings.selected, localTasks[id] == nil, !transcribing.contains(id),
+              let recognizer = settings.recognizer() else { return }
+        let language = settings.language
+        localTasks[id] = Task {
+            defer { localTasks[id] = nil }
+            await transcribeLocally(id, store: store, language: language, strings: strings, recognizer: recognizer)
+        }
+    }
+
+    func cancelLocal(_ id: UUID) { localTasks[id]?.cancel() }
+
+    private func reportLocalProgress(_ id: UUID, _ percent: Int) {
+        localProgress[id] = percent
+    }
+
+    func transcribeLocally(_ id: UUID, store: NoteStore, language: String, strings: Translations,
+                           recognizer: any SpeechRecognizing) async {
+        await runTranscription(id, store: store, strings: strings) { draft in
+            localProgress[id] = 0
+            defer { localProgress[id] = nil }
+            try Task.checkCancellation()
+            let plan = try NoteCallAudio.TranscriptionPlan(draft.file, framesPerPart: .max)
+            var checkpoint = Checkpoint(sourceID: "local:tinyasr:" + language, plan: plan)
+            let result: SpeechTranscript
+            do {
+                result = try await recognizer.recognize(draft.file, language: language) { [weak self] percent in
+                    await self?.reportLocalProgress(id, percent)
+                }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch SpeechError.missing {
+                throw AssistantFailure(message: "Установите языковой пакет в настройках помощника.")
+            } catch SpeechError.corrupt {
+                throw AssistantFailure(message: "Языковой пакет повреждён. Загрузите его заново.")
+            } catch SpeechError.unsupportedLanguage {
+                throw AssistantFailure(message: "Выберите язык из установленного пакета в настройках помощника.")
+            } catch {
+                throw AssistantFailure(message: "Не удалось распознать аудио на этом Mac. Проверьте запись и повторите попытку.")
+            }
+            try Task.checkCancellation()
+            if draft.isCall {
+                checkpoint.parts[0].text = result.formatted { strings[$0 == 0 ? "Микрофон" : "Вкладка"] }
+            } else {
+                checkpoint.parts[0].text = result.formatted()
+            }
+            try saveCheckpoint(checkpoint, for: id)
+        }
+    }
+
+    private func runTranscription(_ recordingID: UUID, store: NoteStore, strings: Translations,
+                                  work: (Draft) async throws -> Void) async {
         guard let draft = drafts[recordingID], !draft.saved, !transcribing.contains(recordingID),
               store.notes.contains(where: { $0.id == draft.noteID && $0.deletedAt == nil }) else { return }
         transcribing.insert(recordingID)
@@ -423,9 +494,7 @@ final class NoteVoiceRecording {
             if store.notes.contains(where: { $0.id == draft.noteID && $0.isPurged }) { discard(recordingID) }
         }
         do {
-            if !draft.hasTranscript {
-                try await transcribeRecording(recordingID, profile: profile, modelID: modelID, transport: transport)
-            }
+            if !draft.hasTranscript { try await work(draft) }
             if store.notes.contains(where: { $0.id == draft.noteID && $0.deletedAt == nil }) {
                 presentTranscript(recordingID, strings: strings)
             }
@@ -794,6 +863,7 @@ private struct NoteRecordingCard: View {
     let assistant: AssistantService
     let preferences: AppPreferences
     @State private var choosingModel = false
+    @State private var confirmedSelection = false
     @State private var confirmation: AssistantTranscriptionSelection?
     @State private var showDiscard = false
     @State private var editingTitle = false
@@ -844,7 +914,10 @@ private struct NoteRecordingCard: View {
                         openSettings()
                     }
                     Spacer()
-                    Button(strings["Готово"]) { choosingModel = false }.keyboardShortcut(.defaultAction)
+                    Button(strings["Готово"]) {
+                        confirmedSelection = true
+                        choosingModel = false
+                    }.keyboardShortcut(.defaultAction)
                 }
             }
             .padding(20).frame(width: 410)
@@ -855,7 +928,8 @@ private struct NoteRecordingCard: View {
                 let name = draft.title ?? (note.displayTitle.isEmpty ? strings["Запись"] : note.displayTitle)
                 return try await voice.saveCopy(draft.id, suggestedName: name)
             }, transcribe: {
-                guard let profile = selection.profile(in: assistant.gateways) else {
+                guard !preferences.localSpeech.selected,
+                      let profile = selection.profile(in: assistant.gateways) else {
                     confirmation = nil
                     choosingModel = true
                     return
@@ -925,7 +999,11 @@ private struct NoteRecordingCard: View {
     @ViewBuilder private var draftActions: some View {
         if voice.transcribing.contains(draft.id) {
             ProgressView().controlSize(.small)
-            if let progress = voice.transcriptionProgress[draft.id] {
+            if let percent = voice.localProgress[draft.id] {
+                Text(strings.format("Локальная расшифровка · %d%%", percent)).monospacedDigit()
+                Button(strings["Отмена"]) { voice.cancelLocal(draft.id) }
+                    .accessibilityIdentifier("note-cancel-local-transcription")
+            } else if let progress = voice.transcriptionProgress[draft.id] {
                 Text(strings.format("Расшифровка: часть %d из %d", progress.part, progress.total))
             } else { Text(strings["Расшифровка…"]) }
         } else if draft.saved {
@@ -960,6 +1038,16 @@ private struct NoteRecordingCard: View {
     }
 
     private func beginTranscription() {
+        let local = preferences.localSpeech
+        if local.selected {
+            guard local.activePack != nil else {
+                preferences.assistantSettingsRequest = UUID()
+                openSettings()
+                return
+            }
+            voice.startLocal(draft.id, store: store, settings: local, strings: strings)
+            return
+        }
         assistant.gateways.activate()
         if let selection = preferences.transcriptionModel, selection.profile(in: assistant.gateways) != nil {
             confirmation = selection
@@ -969,8 +1057,10 @@ private struct NoteRecordingCard: View {
     }
 
     private func openConfirmationIfReady() {
-        if let selection = preferences.transcriptionModel, selection.profile(in: assistant.gateways) != nil {
-            confirmation = selection
+        guard confirmedSelection else { return }
+        confirmedSelection = false
+        if preferences.localSpeech.selected || preferences.transcriptionModel?.profile(in: assistant.gateways) != nil {
+            beginTranscription()
         }
     }
 }

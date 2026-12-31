@@ -15,6 +15,7 @@ final class AppPreferences {
         set { if newValue { rightPanel = .calendar } else if rightPanel == .calendar { rightPanel = nil } }
     }
     var assistantSettingsRequest: UUID?
+    let localSpeech: LocalSpeechSettings
     var manualSpeechModels: [AssistantTranscriptionSelection] {
         didSet { defaults.set(try? JSONEncoder().encode(manualSpeechModels), forKey: "assistantManualSpeechModels") }
     }
@@ -70,7 +71,9 @@ final class AppPreferences {
         reviewNotificationsEnabled = defaults.bool(forKey: "reviewNotificationsEnabled")
         reviewNotificationMinutes = min(1439, max(0, defaults.object(forKey: "reviewNotificationMinutes") as? Int ?? 540))
         reviewWeekdaysOnly = defaults.bool(forKey: "reviewWeekdaysOnly")
-        language = AppLanguage(rawValue: defaults.string(forKey: "appLanguage") ?? "") ?? .system
+        let interfaceLanguage = AppLanguage(rawValue: defaults.string(forKey: "appLanguage") ?? "") ?? .system
+        language = interfaceLanguage
+        localSpeech = LocalSpeechSettings(defaults: defaults, preferredLanguage: interfaceLanguage.resolvedCode)
         rightPanel = defaults.string(forKey: "rightPanel").flatMap(RightPanel.init(rawValue:))
         manualSpeechModels = defaults.data(forKey: "assistantManualSpeechModels")
             .flatMap { try? JSONDecoder().decode([AssistantTranscriptionSelection].self, from: $0) } ?? []

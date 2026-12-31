@@ -32,6 +32,16 @@ Takt réunit vos tâches, vos priorités du jour et votre calendrier sur macOS e
 - **Recherche.** Retrouvez les titres et les descriptions des tâches dans la section ouverte.
 - **Interface macOS native.** Thèmes clair et sombre, panneaux translucides, raccourcis clavier et interface en anglais et en russe.
 
+## Transcription hors ligne sur macOS
+
+Grâce à TinyASR, Takt transcrit les enregistrements vocaux et les appels enregistrés directement sur le Mac. Une fois le pack de langue téléchargé, la transcription fonctionne hors ligne, sans clé API.
+
+1. Ouvrez **Settings → Assistant → Local Transcription → Language Packs…** et téléchargez le pack correspondant à votre enregistrement.
+2. Choisissez la langue de l’enregistrement dans **Transcription language**. Vérifiez que **Locally** est sélectionné dans **Transcription Model**.
+3. Cliquez sur **Transcribe** sur la fiche de l’enregistrement. Relisez le texte et cliquez sur **Insert into note** pour l’ajouter à la note.
+
+Le fichier audio reste sur le Mac. Si vous synchronisez la note, le texte inséré est synchronisé avec elle.
+
 ## Assistant IA sur macOS
 
 ![Assistant intégré à côté de l’éditeur avec une tâche proposée et sa liste de sous-tâches](docs/screenshots/macos-assistant-en.png)
@@ -110,7 +120,7 @@ Vos tâches restent accessibles sur votre appareil. Si vous activez la synchroni
 
 [macOS](apps/macos/README.md) · [Android](apps/android/README.md) · [Windows (prévu)](apps/windows/README.md)
 
-Prérequis pour macOS : macOS 26+, Xcode 26 avec Swift 6.2 et les Command Line Tools. Les scripts nécessitent Python 3. Le paquet de traduction est inclus.
+Prérequis pour macOS : macOS 26+, Xcode 26 avec Swift 6.2 et les Command Line Tools. Les scripts nécessitent Python 3. Le paquet de traduction est inclus. La première compilation de [TinyASR](shared/tinyasr/README.md) nécessite également Git, une connexion Internet et une version stable récente du compilateur Rust.
 
 Ouvrez `apps/macos/Planner.xcodeproj`, sélectionnez **Planner → My Mac** et lancez l’application avec **⌘R**.
 

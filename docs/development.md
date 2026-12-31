@@ -4,7 +4,7 @@
 
 Пути в таблице указаны относительно `apps/macos/`. Команды ниже запускаются из корня репозитория.
 
-Приложение использует Swift 6, SwiftUI, AppKit, SwiftData и EventKit. Требуются macOS 26+, Xcode 26 с поддержкой Swift 6.2 и Command Line Tools. Для скриптов — Python 3.
+Приложение использует Swift 6, SwiftUI, AppKit, SwiftData и EventKit. Требуются macOS 26+, Xcode 26 с поддержкой Swift 6.2 и Command Line Tools. Для скриптов нужен Python 3. Первая сборка [TinyASR](../shared/tinyasr/README.md) на Apple Silicon требует Git, доступа к интернету и актуального стабильного компилятора Rust. Xcode собирает статическую библиотеку автоматически. Языковые пакеты загружаются из настроек приложения.
 
 | Путь | Назначение |
 |---|---|
