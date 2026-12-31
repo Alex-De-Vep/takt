@@ -106,6 +106,9 @@ def verify(app, widget_group):
         assert not any((app / path).exists() for path in (WIDGET_PATH, QUICK_WIDGET_PATH))
         assert WIDGET_ENTITLEMENT not in entitlements
         assert 'TaktWidgetAppGroup' not in metadata
+    assert not any(resources.rglob("*.tzf*"))
+    for name in ('TinyASRModels.json', 'TinyASRNotices.txt'):
+        assert (resources / name).read_bytes() == (REPO_ROOT / 'shared/tinyasr' / name).read_bytes()
     for name in ('LICENSE', 'NOTICE'):
         assert (resources / name).read_bytes() == (REPO_ROOT / name).read_bytes()
     assert not entitlements.get('com.apple.security.get-task-allow', False)

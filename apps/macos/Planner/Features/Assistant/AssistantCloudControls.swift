@@ -160,8 +160,17 @@ struct AssistantSpeechModelMenu: View {
             $0.supportsSpeech && preferences.assistantModelVisibility.includes($0)
         }
         let selection = preferences.transcriptionModel
-        let title = selection?.name ?? strings["Выбрать модель"]
+        let local = preferences.localSpeech
+        let localTitle = strings[local.activePack == nil ? "Локально · нужен пакет" : "Локально"]
+        let title = local.selected ? localTitle : (selection?.name ?? strings["Выбрать модель"])
         Menu {
+            Button { local.selected = true } label: {
+                if local.selected { Label(localTitle, systemImage: "checkmark") }
+                else { Text(localTitle) }
+            }
+            .disabled(local.activePack == nil)
+            .accessibilityIdentifier("assistant-speech-local")
+            if !models.isEmpty { Divider() }
             let groups = Dictionary(grouping: models, by: \.providerName)
             if models.count <= 15 {
                 speechChoices(models, showProvider: groups.count > 1)
@@ -175,7 +184,6 @@ struct AssistantSpeechModelMenu: View {
         }
         .menuStyle(.borderedButton)
         .frame(maxWidth: 245, alignment: menuAlignment)
-        .disabled(models.isEmpty)
         .help(title)
         .accessibilityLabel(strings["Модель для расшифровки"])
         .accessibilityValue(title)
@@ -185,9 +193,12 @@ struct AssistantSpeechModelMenu: View {
     private func speechChoices(_ models: [AssistantCatalogModel], showProvider: Bool = false) -> some View {
         ForEach(models) { model in
             if let speech = model.speech {
-                Button { preferences.transcriptionModel = speech } label: {
+                Button {
+                    preferences.transcriptionModel = speech
+                    preferences.localSpeech.selected = false
+                } label: {
                     let title = showProvider ? model.providerName + " · " + model.name : model.name
-                    if preferences.transcriptionModel?.id == speech.id { Label(title, systemImage: "checkmark") }
+                    if !preferences.localSpeech.selected, preferences.transcriptionModel?.id == speech.id { Label(title, systemImage: "checkmark") }
                     else { Text(title) }
                 }
             }

@@ -41,11 +41,19 @@
 
 Эти параметры доступны после предоставления полного доступа к календарям. Отказ не мешает работе с локальными задачами.
 
+## Помощник
+
+Чтобы расшифровывать записи на Mac без ключа API, откройте **Локальная расшифровка → Языковые пакеты…** и загрузите нужный пакет. Проверьте **Язык расшифровки**. После загрузки в меню **Модель для расшифровки** будет выбрано **Локально**. В этом же меню можно вернуться к подключённой облачной модели. Выбор модели чата сохраняется.
+
 ## English
 
 Open Settings with **⌘,** or the button at the bottom of the folder sidebar.
 
 **General:** Russian, English or system language; changes apply immediately without translating your content. Russian is the initial default.
+
+**Assistant**
+
+To transcribe on your Mac without an API key, open **Local Transcription → Language Packs…** and download a pack. Check the **Transcription language**. Takt sets **Transcription Model** to **Locally** after the download. You can switch back to a connected cloud model in the same menu. Your chat model stays the same.
 
 **Notifications:** deadline reminders are enabled by default, subject to macOS permission. Timed deadlines notify at their due instant; date-only deadlines use a configurable local time, initially 09:00. The separate review reminder is off by default; enable it daily or Monday–Friday and choose its local time. Settings also provide permission controls, a test notification after 5 seconds, error details and Retry.
 

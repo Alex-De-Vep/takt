@@ -80,6 +80,33 @@
 			"path" = "TodayWidgetShared";
 			"sourceTree" = "<group>";
 		};
+		"A144007A63E240FF99561C5C" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text.json";
+			"path" = "TinyASRModels.json";
+			"sourceTree" = "<group>";
+		};
+		"930DA1CFFE89ED4B839809C2" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "A144007A63E240FF99561C5C";
+		};
+		"A33943C54D0ACF4EC818D898" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text";
+			"path" = "TinyASRNotices.txt";
+			"sourceTree" = "<group>";
+		};
+		"8A34C6BCC47C53216F9DDF54" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "A33943C54D0ACF4EC818D898";
+		};
+		"32D167466A69A9109958520A" = {
+			"isa" = "PBXGroup";
+			"name" = "TinyASR";
+			"children" = ("A144007A63E240FF99561C5C", "A33943C54D0ACF4EC818D898");
+			"path" = "../../shared/tinyasr";
+			"sourceTree" = "<group>";
+		};
 		"66332D41A4DCEC022D9AEE99" = {
 			"isa" = "PBXFileSystemSynchronizedRootGroup";
 			"path" = "Planner";
@@ -107,8 +134,19 @@
 		"2C40C91FAFFECD50053791E1" = {
 			"isa" = "PBXResourcesBuildPhase";
 			"buildActionMask" = 2147483647;
+			"files" = ("930DA1CFFE89ED4B839809C2", "8A34C6BCC47C53216F9DDF54");
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"31665924BAFF8B4AB5B1D5F8" = {
+			"isa" = "PBXShellScriptBuildPhase";
+			"name" = "Build TinyASR for Apple Silicon";
+			"buildActionMask" = 2147483647;
 			"files" = ();
 			"runOnlyForDeploymentPostprocessing" = 0;
+			"inputPaths" = ("$(SRCROOT)/../../shared/tinyasr/build.py", "$(SRCROOT)/../../shared/tinyasr/include/tinyasr.h");
+			"outputPaths" = ("$(SRCROOT)/.build/TinyASR/libtinyasr.a");
+			"shellPath" = "/bin/sh";
+			"shellScript" = "exec /usr/bin/python3 \"$SCRIPT_INPUT_FILE_0\" --target aarch64-apple-darwin --output \"$SCRIPT_OUTPUT_FILE_0\"";
 		};
 		"66CF64612E6C79C62579B6FF" = {
 			"isa" = "PBXContainerItemProxy";
@@ -168,6 +206,10 @@
 				"CURRENT_PROJECT_VERSION" = "133";
 				"ARCHS" = "arm64";
 				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/../Frameworks", "@loader_path/../Frameworks");
+				"SWIFT_INCLUDE_PATHS" = ("$(inherited)", "$(SRCROOT)/../../shared/tinyasr/include");
+				"OTHER_LDFLAGS" = ("$(inherited)", "-ltinyasr", "-lz");
+				"LIBRARY_SEARCH_PATHS" = ("$(inherited)", "$(SRCROOT)/.build/TinyASR");
+				"ENABLE_USER_SCRIPT_SANDBOXING" = "NO";
 				"PRODUCT_MODULE_NAME" = "Planner";
 				"SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "$(inherited) $(PLANNER_EXTRA_SWIFT_FLAGS)";
 				"CODE_SIGN_ENTITLEMENTS" = "$(PLANNER_APP_ENTITLEMENTS)";
@@ -195,6 +237,10 @@
 				"CURRENT_PROJECT_VERSION" = "133";
 				"ARCHS" = "arm64";
 				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/../Frameworks", "@loader_path/../Frameworks");
+				"SWIFT_INCLUDE_PATHS" = ("$(inherited)", "$(SRCROOT)/../../shared/tinyasr/include");
+				"OTHER_LDFLAGS" = ("$(inherited)", "-ltinyasr", "-lz");
+				"LIBRARY_SEARCH_PATHS" = ("$(inherited)", "$(SRCROOT)/.build/TinyASR");
+				"ENABLE_USER_SCRIPT_SANDBOXING" = "NO";
 				"PRODUCT_MODULE_NAME" = "Planner";
 				"SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "$(inherited) $(PLANNER_EXTRA_SWIFT_FLAGS)";
 				"CODE_SIGN_ENTITLEMENTS" = "$(PLANNER_APP_ENTITLEMENTS)";
@@ -220,7 +266,7 @@
 		"16FA1AFAA6E8E1ACA30CAE5C" = {
 			"isa" = "PBXNativeTarget";
 			"buildConfigurationList" = "5600B1999670AF5D8B86299B";
-			"buildPhases" = ("E95622D03D4488C5502B5907", "93B25A81274F5B8C2554DD82", "2C40C91FAFFECD50053791E1", "D01B6655FA0C346D45AAD2BD");
+			"buildPhases" = ("31665924BAFF8B4AB5B1D5F8", "E95622D03D4488C5502B5907", "93B25A81274F5B8C2554DD82", "2C40C91FAFFECD50053791E1", "D01B6655FA0C346D45AAD2BD");
 			"buildRules" = ();
 			"dependencies" = ("7DAFCDE1F6B99123FE7F68A0", "26C887671A7575A3B1F8EFAF");
 			"fileSystemSynchronizedGroups" = ("66332D41A4DCEC022D9AEE99", "03606639F781D8794E00AF03");
@@ -283,6 +329,7 @@
 				"CURRENT_PROJECT_VERSION" = "133";
 				"ARCHS" = "arm64";
 				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/../Frameworks", "@loader_path/../Frameworks");
+				"SWIFT_INCLUDE_PATHS" = ("$(inherited)", "$(SRCROOT)/../../shared/tinyasr/include");
 				"TEST_HOST" = "$(BUILT_PRODUCTS_DIR)/Takt.app/Contents/MacOS/Takt";
 				"BUNDLE_LOADER" = "$(TEST_HOST)";
 			};
@@ -298,6 +345,7 @@
 				"CURRENT_PROJECT_VERSION" = "133";
 				"ARCHS" = "arm64";
 				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/../Frameworks", "@loader_path/../Frameworks");
+				"SWIFT_INCLUDE_PATHS" = ("$(inherited)", "$(SRCROOT)/../../shared/tinyasr/include");
 				"TEST_HOST" = "$(BUILT_PRODUCTS_DIR)/Takt.app/Contents/MacOS/Takt";
 				"BUNDLE_LOADER" = "$(TEST_HOST)";
 			};
@@ -596,7 +644,7 @@
 		};
 		"0D6E4079E36703EBD37C0072" = {
 			"isa" = "PBXGroup";
-			"children" = ("03606639F781D8794E00AF03", "66332D41A4DCEC022D9AEE99", "D3E604AC4E0B2087BD49132C", "6E9A270DC0D4A8A5B77D7ED8", "726C68B4C06A914A902D6187", "59E57DF08883FC8D5C406C97", "0A3E27B8CA818264D75C8D81");
+			"children" = ("03606639F781D8794E00AF03", "32D167466A69A9109958520A", "66332D41A4DCEC022D9AEE99", "D3E604AC4E0B2087BD49132C", "6E9A270DC0D4A8A5B77D7ED8", "726C68B4C06A914A902D6187", "59E57DF08883FC8D5C406C97", "0A3E27B8CA818264D75C8D81");
 			"sourceTree" = "<group>";
 		};
 		"244210E48437B6556980A702" = {

@@ -62,8 +62,11 @@
 - Open a note and click **Record Voice** or **Record Call** in the toolbar. For a call, choose the meeting tab in Chrome and allow audio sharing. The **Microphone** and **Tab** meters in the original note show the audio level from each source.
 - Pause, resume, stop, and check the timer in the toolbar even after switching notes. A note can hold multiple recordings. Stop the current recording before starting another.
 - The finished recording card shows its duration. Click the button next to the name to edit it, then save. **Show in Finder** takes you to the audio file on your Mac.
-- Choose a model in **Settings → Assistant**, then click **Transcribe** on the recording card. Takt stores each recording as one file and sends long audio to the provider in parts after you confirm. If a part fails, you can resume from saved progress. Use **Skip segment** when available to continue without that segment.
-- When the transcript is ready, a preview opens. Click **Insert into note** to append the text and jump to it in the original note. If you closed the preview, click **Open transcript** on the recording card.
+- To transcribe offline, open **Settings → Assistant → Local Transcription → Language Packs…**. Find the recording language and download the pack. English, Russian and Ukrainian share one pack, about 36 MB on first download.
+- After the download, Takt sets **Transcription Model** to **Locally**. Check the **Transcription language** and click **Transcribe** on the recording card. TinyASR runs on your Mac without an API key. For two-channel calls, **Microphone** and **Tab** identify the audio sources.
+- If you cancel or recognition fails, the audio stays on your Mac. Takt never switches to a cloud model automatically. You can remove a pack in **Language Packs** without losing recordings or completed transcripts.
+- If you choose a cloud model, Takt asks for confirmation before sending audio to the provider. Takt sends long recordings in parts and saves progress between parts. Use **Skip segment** when available to continue without a failed segment.
+- Review the preview and click **Insert into note** to append the text and jump to it in the original note. If you closed the preview, click **Open transcript** on the recording card.
 
 ## Today
 
@@ -150,7 +153,7 @@
 
 - In **Settings → Assistant**, connect services and manage **Selected models**. Add models you can access, then choose one in the chat menu. Settings and the chat panel share the selected chat model.
 - **Customize model list…** opens model settings from the chat. If you remove the current model, choose another before sending the next message. Connect a service first, then select its models.
-- Choose the **Transcription model** separately. Supported models can come from OpenRouter, LiteLLM, GigaChat, OpenAI API, Gemini, Mistral, and Grok. Availability depends on the connected account and Takt's catalog.
+- Choose the **Transcription model** separately. Select **Locally** to use your Mac. Cloud models can come from OpenRouter, LiteLLM, GigaChat, OpenAI API, Gemini, Mistral, and Grok. Availability depends on the connected account and Takt's catalog.
 - When **Reasoning effort** is available, choose it next to the chat model. Options depend on the model. Usage and limits are shown for connections that provide this information.
 
 ## Connecting AI providers

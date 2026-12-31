@@ -32,6 +32,16 @@ Takt vereint Aufgaben, Tagesplanung und Kalender auf macOS und Android. Auf dem 
 - **Suche.** Suche im aktuellen Bereich nach Aufgabentiteln und Beschreibungen.
 - **Native macOS-Oberfläche.** Helle und dunkle Darstellung, transparente Seitenleisten, Tastenkürzel sowie eine englische und russische Oberfläche.
 
+## Offline-Transkription auf macOS
+
+Mit TinyASR kann Takt Sprachaufnahmen und aufgezeichnete Anrufe direkt auf dem Mac transkribieren. Nach dem Download des Sprachpakets funktioniert das auch offline und ohne API-Schlüssel.
+
+1. Öffne **Settings → Assistant → Local Transcription → Language Packs…** und lade das passende Sprachpaket herunter.
+2. Wähle unter **Transcription language** die Sprache der Aufnahme. Prüfe, ob unter **Transcription Model** die Option **Locally** ausgewählt ist.
+3. Klicke auf der Aufnahmekarte auf **Transcribe**. Prüfe den Text und füge ihn mit **Insert into note** in die Notiz ein.
+
+Die Audiodatei bleibt auf dem Mac. Wenn du die Notiz synchronisierst, wird der eingefügte Text mit ihr synchronisiert.
+
 ## KI-Chat auf macOS
 
 ![KI-Chat neben dem Aufgabeneditor mit einem Aufgabenvorschlag und einer Checkliste](docs/screenshots/macos-assistant-en.png)
@@ -110,7 +120,7 @@ Deine Aufgaben sind auf deinem Gerät verfügbar. Wenn du die Cloud-Synchronisie
 
 [macOS](apps/macos/README.md) · [Android](apps/android/README.md) · [Windows (geplant)](apps/windows/README.md)
 
-Benötigt werden macOS 26+, Xcode 26 mit Unterstützung für Swift 6.2 und die Command Line Tools. Die Hilfsskripte benötigen Python 3. Das Lokalisierungspaket ist enthalten.
+Benötigt werden macOS 26+, Xcode 26 mit Unterstützung für Swift 6.2 und die Command Line Tools. Die Hilfsskripte benötigen Python 3. Das Lokalisierungspaket ist enthalten. Für den ersten Build von [TinyASR](shared/tinyasr/README.md) werden außerdem Git, Internetzugang und eine aktuelle stabile Version des Rust-Compilers benötigt.
 
 Öffne `apps/macos/Planner.xcodeproj`, wähle **Planner → My Mac** und starte die App mit **⌘R**.
 
